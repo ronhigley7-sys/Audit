@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+// Staff response links are switched off. Remove this block to turn them back on.
+if(new URLSearchParams(location.search).has('ack')){ window.stop(); document.documentElement.innerHTML = '<body style="font-family:system-ui;padding:32px;text-align:center"><h2>This link has been turned off</h2><p>Nothing can be submitted here. Please see your manager.</p></body>'; }
+</script>
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Chart &amp; Unit Audit Non-Compliance Tracker — 3B/3C</title>
@@ -2218,6 +2223,7 @@ function acknowledgmentDetailsHtml(entry){
 }
 
 async function sendAcknowledgment(id){
+  alert('Staff response links are switched off.'); return;
   const url = acknowledgmentUrl(id);
   try {
     if(navigator.clipboard && navigator.clipboard.writeText){
@@ -3633,6 +3639,7 @@ function emailRecipients(value){
 }
 
 async function sendVariance(id){
+  alert('Staff response links are switched off.'); return;
   const e = loadEntries().find(x=>x.id===id);
   if(!e) return;
   const staffNames = entryRequiredStaff(e);
