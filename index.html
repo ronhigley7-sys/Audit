@@ -346,6 +346,80 @@
 </div>
 
 <script>
+// --- Owner sign-in (Supabase Auth). Employee ?ack= links skip it. ---
+(function(){
+  const STORE = 'ron_audit_session';
+  const realFetch = window.fetch.bind(window);
+  const isAck = new URLSearchParams(location.search).has('ack');
+  if(isAck) return;
+  const read = () => { try { return JSON.parse(localStorage.getItem(STORE)); } catch(e) { return null; } };
+  const write = s => { try { s ? localStorage.setItem(STORE, JSON.stringify(s)) : localStorage.removeItem(STORE); } catch(e) {} memory = s; };
+  let memory = read();
+  let refreshing = null;
+
+  async function token(grant, body){
+    const r = await realFetch(AUDIT_SB_CONFIG.url + '/auth/v1/token?grant_type=' + grant, {
+      method: 'POST',
+      headers: { apikey: AUDIT_SB_CONFIG.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const d = await r.json().catch(() => ({}));
+    if(!r.ok){ const err = new Error(d.error_description || d.msg || 'Sign-in failed'); err.status = r.status; throw err; }
+    write({ access: d.access_token, refresh: d.refresh_token, expires: Date.now() + d.expires_in * 1000 });
+  }
+
+  async function accessToken(){
+    if(!memory) return null;
+    if(Date.now() > memory.expires - 60000){
+      refreshing = refreshing || token('refresh_token', { refresh_token: memory.refresh })
+        .catch(e => { if(e.status === 400 || e.status === 401){ write(null); showLogin(); } })
+        .finally(() => { refreshing = null; });
+      await refreshing;
+    }
+    return memory && memory.access;
+  }
+
+  window.fetch = async function(input, init){
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    if(typeof AUDIT_SB_CONFIG !== 'undefined' && url.startsWith(AUDIT_SB_CONFIG.url + '/rest/')){
+      const t = await accessToken();
+      if(t){
+        const headers = new Headers((init && init.headers) || {});
+        headers.set('Authorization', 'Bearer ' + t);
+        init = Object.assign({}, init, { headers });
+      }
+    }
+    return realFetch(input, init);
+  };
+
+  function showLogin(){
+    if(document.getElementById('ownerLogin')) return;
+    const box = document.createElement('div');
+    box.id = 'ownerLogin';
+    box.style.cssText = 'position:fixed;inset:0;z-index:100000;background:#10151d;display:flex;align-items:center;justify-content:center;';
+    box.innerHTML = '<form style="display:flex;flex-direction:column;gap:10px;width:280px;color:#e8eef5;font-family:system-ui">' +
+      '<b>Audit tracker sign-in</b>' +
+      '<input name="email" type="email" placeholder="Email" autocomplete="username" required style="padding:10px">' +
+      '<input name="password" type="password" placeholder="Password" autocomplete="current-password" required style="padding:10px">' +
+      '<button type="submit" style="padding:10px">Sign in</button><span role="alert"></span></form>';
+    box.querySelector('form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const f = e.target, msg = f.querySelector('[role=alert]');
+      msg.textContent = 'Signing in...';
+      try {
+        await token('password', { email: f.email.value.trim(), password: f.password.value });
+        location.reload();
+      } catch(err) { msg.textContent = err.message; }
+    });
+    document.body.appendChild(box);
+  }
+
+  window.auditSignOut = () => { write(null); location.reload(); };
+  if(!memory) document.addEventListener('DOMContentLoaded', showLogin);
+})();
+</script>
+
+<script>
 const ENTRIES_KEY = 'auditEntries_v2';
 const DIRECTORY_KEY = 'auditEmployeeDirectory';
 const CC_KEY = 'auditVarianceCC';
@@ -944,11 +1018,14 @@ async function pushAuditFinding(entry){
 
 async function deleteAuditFinding(id){
   try {
-    await fetch(`${AUDIT_SB_CONFIG.url}/rest/v1/audit_findings?id=eq.${encodeURIComponent(id)}`, {
+    const r = await fetch(`${AUDIT_SB_CONFIG.url}/rest/v1/audit_findings?id=eq.${encodeURIComponent(id)}`, {
       method: 'DELETE',
-      headers: { apikey: AUDIT_SB_CONFIG.key }
+      headers: { apikey: AUDIT_SB_CONFIG.key, Prefer: 'return=representation' }
     });
-  } catch(e) { /* silent */ }
+    if(!r.ok) throw new Error(`Delete failed (${r.status})`);
+  } catch(e) {
+    alert('This entry was not deleted from the shared database. ' + e.message);
+  }
 }
 
 function asArray(value){
