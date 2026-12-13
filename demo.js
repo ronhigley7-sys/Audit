@@ -41,6 +41,11 @@
     room(8, '3C', '12-01', 10, 7, true, { adm: 'y', molst: 'y' }, who('Nurse E', 'CA G', Object.assign({ interv: 'y', review: 'y' }, allSi, allSit))),
     room(9, '3C', '10-01', 0, 0, false, {}, who('Nurse B', 'CA C', { review: 'y', weight: 'y', line_hd_need: 'y', line_hd_dress: 'y', line_hd_hdonly: 'n', line_hd_chg: 'y', line_portoff_site: 'y' }), { lines: ['hd', 'portoff'], foley: true, foleyReason: 'other' })
   ];
+  function dose(id, route, ago, after) { var g = now - ago * 60000; return { id: id, route: route, given: g, done: after ? g + after * 60000 : 0 }; }
+  rooms[0].pains = [dose('p1', 'po', 190, 0)];
+  rooms[1].pains = [dose('p2', 'iv', 130, 22)];
+  rooms[4].pains = [dose('p3', 'po', 300, 95)];
+  rooms[7].pains = [dose('p4', 'iv', 10, 0)];
   // Two weeks of made-up past days; each one opens to show what was missed.
   var carried = ['3C 04-02: SI: Re-assessments', '3C 08-01: MOLST / code status correct', '3C 08-01: Daily weight done', '3C 10: Foley - Foley placed, no order'];
   var pool = ['3B 02-02: Daily weight done', '3B 05-01: Central line - dressing not dated', '3B 07-01: Care plan reviewed today', '3B 09-01: Pain reassessment - no follow up after oxycodone',
