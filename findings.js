@@ -23,7 +23,7 @@
   // A copy is kept on this phone so the dropdowns work without loading it again.
   var CACHE = 'daily_roster_v1';
   function cached() {
-    if (window.DEMO) return [{ name: 'Sample, Nurse A', job: 'RN' }, { name: 'Sample, Nurse B', job: 'LPN' }, { name: 'Sample, CA C', job: 'CA' }];
+    if (window.DEMO) return ['Nurse A|RN', 'Nurse B|LPN', 'Nurse D|RN', 'Nurse E|RN', 'CA C|CA', 'CA F|CA', 'CA G|CA'].map(function (x) { var p = x.split('|'); return { name: 'Sample, ' + p[0], job: p[1] }; });
     try { return JSON.parse(localStorage.getItem(CACHE)) || []; } catch (e) { return []; }
   }
   function roster(fresh) {
