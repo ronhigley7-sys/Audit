@@ -20,11 +20,11 @@
     return { id: 'r' + n, unit: unit, room: num, arrived: arrived, started: startAfter ? arrived + startAfter * h : 0, si: si, once: once, daily: daily };
   }
   localStorage.setItem('daily_rooms_v1_demo', JSON.stringify({ day: day(), gone: { done: 0, total: 0 }, rooms: [
-    room(1, '3B', '6-1', 15, 0, false, { adm: 'n', molst: 'y' }, {}),
-    room(2, '3C', '4-2', 20, 6, true, { adm: 'y', molst: 'y' }, { interv: 'y', review: 'y', si_cssr: 'y', si_order: 'y', si_log: 'n', si_sight: 'y', si_belong: 'y', si_reassess: 'n', si_vitals: 'y', si_restraint: 'na', si_bert: 'na', si_dc: 'na' }),
-    room(3, '3C', '8', 30, 14, false, { adm: 'y', molst: 'n' }, { interv: 'n', review: 'y', weight: 'n' }),
-    room(4, '3B', '11', 3, 0, false, { adm: 'y' }, {}),
-    room(5, '3B', '2-1', 26, 5, false, { adm: 'y', molst: 'y' }, { interv: 'y', review: 'y' })
+    room(1, '3B', '06-01', 15, 0, false, { adm: 'n', molst: 'y' }, {}),
+    room(2, '3C', '04-02', 20, 6, true, { adm: 'y', molst: 'y' }, { interv: 'y', review: 'y', si_cssr: 'y', si_order: 'y', si_log: 'n', si_sight: 'y', si_belong: 'y', si_reassess: 'n', si_vitals: 'y', si_restraint: 'na', si_bert: 'na', si_dc: 'na' }),
+    room(3, '3C', '08-01', 30, 14, false, { adm: 'y', molst: 'n' }, { interv: 'n', review: 'y', weight: 'n' }),
+    room(4, '3B', '11-01', 3, 0, false, { adm: 'y' }, {}),
+    room(5, '3B', '02-01', 26, 5, false, { adm: 'y', molst: 'y' }, { interv: 'y', review: 'y' })
   ].map(function (r) { if (r.id === 'r1') r.specimens = [{ id: 's1', what: 'Urine', ordered: now - 9 * h, collected: 0 }]; return r; }), history: [{ day: day(1), done: 118, total: 131 }, { day: day(2), done: 102, total: 126 }, { day: day(3), done: 121, total: 128 }] }));
   document.addEventListener('DOMContentLoaded', function () {
     var b = document.createElement('p');

@@ -82,39 +82,28 @@
   function where(i) { return [i.unit, i.room].filter(Boolean).join(' ') || 'No room'; }
 
   var $ = function (id) { return document.getElementById(id); };
-  function render() {
-    var s = load(), t = totals(s), f = $('filter').value;
-    $('score').textContent = pct(t);
-    $('counts').textContent = t.fixed + ' done · ' + t.missed + ' not done · ' + (t.total - t.fixed - t.missed) + ' not checked';
-    var list = $('list'); list.textContent = '';
-    s.items.slice().sort(function (a, b) { return urgent(b) - urgent(a) || where(a).localeCompare(where(b), undefined, { numeric: true }); })
-      .filter(function (i) { return f === 'all' || (f === 'open' ? i.status !== 'fixed' : i.status === f); })
-      .forEach(function (i) {
-        var box = el('div', null, 'item' + (urgent(i) ? ' urgent' : '') + (i.status === 'fixed' ? ' fixed' : ''));
-        box.appendChild(el('div', where(i) + ' · ' + i.type + (i.carried ? ' · carried from ' + i.carried : ''), 'meta'));
-        box.appendChild(el('div', i.text));
-        var bar = el('div', null, 'bar');
-        [['fixed', 'Done'], ['missed', 'Not done'], ['remove', 'Remove']].forEach(function (a) {
-          var b = el('button', a[1], i.status === a[0] ? 'on' : '');
-          b.dataset.s = a[0];
-          b.onclick = function () {
-            var cur = load();
-            if (a[0] === 'remove') cur.items = cur.items.filter(function (x) { return x.id !== i.id; });
-            else cur.items.forEach(function (x) { if (x.id === i.id) x.status = x.status === a[0] ? '' : a[0]; });
-            save(cur); render();
-          };
-          bar.appendChild(b);
-        });
-        box.appendChild(bar);
-        if (i.status === 'missed') box.appendChild(window.coaching.control({ key: 'note|' + i.id, unit: i.unit, tag: i.type === 'Other' ? 'Documentation' : i.type, type: /^Pain/.test(i.type) ? 'pain' : 'chart' }));
-        list.appendChild(box);
-      });
-    if (!list.firstChild) list.appendChild(el('p', s.items.length ? 'Nothing in this view.' : 'No items yet today.', 'meta'));
-    var by = {};
-    s.items.forEach(function (i) { var r = by[i.type] = by[i.type] || { total: 0, fixed: 0 }; r.total++; if (i.status === 'fixed') r.fixed++; });
-    rows($('types'), ['Type', 'Done', 'Score'], Object.keys(by).sort().map(function (k) { return [k, by[k].fixed + ' of ' + by[k].total, pct(by[k])]; }));
-    rows($('history'), ['Day', 'Done', 'Score'], s.history.slice(0, 30).map(function (h) { return [h.day, h.fixed + ' of ' + h.total, pct(h)]; }));
+  function itemBox(i, inRoom) {
+    var box = el('div', null, (inRoom ? 'finding' : 'item') + (urgent(i) ? ' urgent' : '') + (i.status === 'fixed' ? ' fixed' : ''));
+    box.appendChild(el('div', (inRoom ? '' : where(i) + ' · ') + i.type + (i.carried ? ' · carried from ' + i.carried : ''), 'meta'));
+    box.appendChild(el('div', i.text));
+    var bar = el('div', null, 'bar');
+    [['fixed', 'Done'], ['missed', 'Not done'], ['remove', 'Remove']].forEach(function (a) {
+      var b = el('button', a[1], i.status === a[0] ? 'on' : '');
+      b.dataset.s = a[0];
+      b.onclick = function () {
+        var cur = load();
+        if (a[0] === 'remove') cur.items = cur.items.filter(function (x) { return x.id !== i.id; });
+        else cur.items.forEach(function (x) { if (x.id === i.id) x.status = x.status === a[0] ? '' : a[0]; });
+        save(cur); render();
+      };
+      bar.appendChild(b);
+    });
+    box.appendChild(bar);
+    if (i.status === 'missed') box.appendChild(window.coaching.control({ key: 'note|' + i.id, unit: i.unit, tag: i.type === 'Other' ? 'Documentation' : i.type, type: /^Pain/.test(i.type) ? 'pain' : 'chart' }));
+    return box;
   }
+  window.notes = { load: load, box: itemBox, urgent: urgent };
+  function render() { if (window.renderAll) window.renderAll(); }
 
   $('add').onclick = function () {
     var found = parse($('paste').value);
@@ -127,7 +116,6 @@
     });
     save(s); $('paste').value = ''; render();
   };
-  $('filter').onchange = render;
   function noteSummary() {
     var s = load(), t = totals(s);
     if (!t.total) return '';
@@ -136,18 +124,17 @@
       left.map(function (i) { return '- ' + where(i) + ' - ' + i.type + ' - ' + i.text + (i.status ? '' : ' (not checked)'); }).join('\n');
   }
   function copy(out) { navigator.clipboard.writeText(out).then(function () { alert('Summary copied.'); }, function () { prompt('Copy this:', out); }); }
-  $('copy').onclick = function () { copy(noteSummary() || 'No items today.'); };
+  function summary() { return [noteSummary(), window.roomSummary ? window.roomSummary() : ''].filter(Boolean); }
+  $('copy').onclick = function () { copy(summary().join('\n\n') || 'Nothing listed yet.'); };
   // Opens the phone's mail app with the follow-up filled in; you choose who gets it and press send.
   function email() {
-    var parts = [noteSummary(), window.roomSummary ? window.roomSummary() : ''].filter(Boolean);
+    var parts = summary();
     if (!parts.length) return alert('Nothing to send yet.');
     var day = today(), body = 'End-of-day follow-up ' + day + '\n\n' + parts.join('\n\n');
     if (navigator.clipboard) navigator.clipboard.writeText(body).catch(function () {});
     var a = el('a'); a.href = 'mailto:?subject=' + encodeURIComponent('End-of-day audit follow-up ' + day) + '&body=' + encodeURIComponent(body.replace(/\n/g, '\r\n'));
     window.lastMail = a.href; a.click();
   }
-  $('email').onclick = email; $('remail').onclick = email;
+  $('email').onclick = email;
   $('clear').onclick = function () { if (confirm('Erase all audit items and history on this device?')) { localStorage.removeItem(STORE); localStorage.removeItem('daily_rooms_v1' + (typeof window !== 'undefined' && window.DEMO || '')); localStorage.removeItem('daily_sent_v1' + (typeof window !== 'undefined' && window.DEMO || '')); location.reload(); } };
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) render(); });
-  render();
 })();

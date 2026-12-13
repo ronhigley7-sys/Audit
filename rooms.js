@@ -120,7 +120,7 @@
     DAILY.forEach(function (c) { mark(box, r, 'daily', c[0], c[1], c[0] === 'weight'); });
     specimens(box, r, now);
     if (r.si) { box.appendChild(el('h3', 'Behavioral / SI audit (today)')); SI.forEach(function (c) { mark(box, r, 'daily', 'si_' + c[0], c[1], true); }); }
-    box.appendChild(el('div', left ? left + ' still open or No' : 'All checks complete', left ? 'meta' : 'good'));
+    box.appendChild(el('div', left ? left + ' room checks still open or No' : 'All room checks complete', left ? 'meta' : 'good'));
     var foot = el('div', null, 'bar');
     var si = el('button', r.si ? 'Stop SI audit' : 'Add SI audit'); si.onclick = function () { change(r.id, function (x) { x.si = !x.si; }); };
     var out = el('button', 'Discharged / transferred');
@@ -134,19 +134,74 @@
     return box;
   }
 
+  // Which bed a morning item belongs to: "2-2" is 02-02; "10" is 10-01 only if that room has one bed.
+  function bedFor(i, rooms) {
+    if (!i.unit || !i.room || !BEDS[i.unit]) return '';
+    var known = rooms.filter(function (r) { return r.unit === i.unit; }).map(function (r) { return r.room; }).concat(BEDS[i.unit]);
+    var exact = known.filter(function (b) { return norm(b) === norm(i.room); })[0];
+    if (exact) return i.unit + ' ' + norm(exact);
+    var near = Array.from(new Set(known.filter(function (b) { return norm(b).split('-')[0] === norm(i.room); }).map(norm)));
+    return near.length === 1 ? i.unit + ' ' + near[0] : i.unit + ' ' + norm(i.room);
+  }
+  function findings(box, list) {
+    if (!list.length) return;
+    var wrap = el('div'); wrap.appendChild(el('h3', 'Morning findings'));
+    list.forEach(function (i) { wrap.appendChild(window.notes.box(i, true)); });
+    box.insertBefore(wrap, box.children[1] || null);
+  }
+
   function render() {
-    var s = load(), now = Date.now(), t = totals(s, now);
+    var s = load(), n = window.notes.load(), now = Date.now();
     beds(s);
-    $('rscore').textContent = pct(t);
-    $('rcounts').textContent = t.done + ' of ' + t.total + ' checks · ' + s.rooms.length + ' rooms · ' + s.rooms.filter(function (r) { return plan(r, now) === 'overdue'; }).length + ' care plans overdue';
-    var list = $('rooms'); list.textContent = '';
-    var rank = function (r) { return (plan(r, now) === 'overdue' ? 2 : 0) + (r.si ? 1 : 0); };
-    s.rooms.slice().sort(function (a, b) { return rank(b) - rank(a) || name(a).localeCompare(name(b), undefined, { numeric: true }); }).forEach(function (r) { var c = card(r, now); c.id = 'room-' + r.id; list.appendChild(c); });
-    if (!s.rooms.length) list.appendChild(el('p', 'No rooms yet. Tap a bed above.', 'meta'));
-    var table = $('rhistory'); table.textContent = '';
-    [['Day', 'Checks', 'Score']].concat(s.history.slice(0, 30).map(function (h) { return [h.day, h.done + ' of ' + h.total, pct(h)]; })).forEach(function (row, i) {
-      var tr = el('tr'); row.forEach(function (c) { tr.appendChild(el(i ? 'td' : 'th', c)); }); table.appendChild(tr);
+    var byBed = {}, loose = [];
+    n.items.forEach(function (i) { var k = bedFor(i, s.rooms); if (k) (byBed[k] = byBed[k] || []).push(i); else loose.push(i); });
+
+    // One score across morning findings and room checks.
+    var t = totals(s, now);
+    t = { done: t.done + n.items.filter(function (i) { return i.status === 'fixed'; }).length, total: t.total + n.items.length };
+    $('score').textContent = pct(t);
+    var overdue = s.rooms.filter(function (r) { return plan(r, now) === 'overdue'; }).length;
+    $('counts').textContent = t.done + ' of ' + t.total + ' done · ' + s.rooms.length + ' rooms · ' + overdue + ' care plans overdue';
+
+    var cards = s.rooms.map(function (r) {
+      var key = r.unit + ' ' + norm(r.room), mine = byBed[key] || [];
+      delete byBed[key];
+      var c = card(r, now); c.id = 'room-' + r.id; findings(c, mine);
+      var rank = (plan(r, now) === 'overdue' ? 4 : 0) + (r.si ? 2 : 0) + (mine.some(window.notes.urgent) ? 1 : 0);
+      return { rank: rank, name: name(r), el: c };
     });
+    Object.keys(byBed).forEach(function (key) {
+      var mine = byBed[key], unit = key.split(' ')[0];
+      var bed = BEDS[unit].filter(function (b) { return unit + ' ' + norm(b) === key; })[0] || key.split(' ')[1];
+      var c = el('div', null, 'item' + (mine.some(window.notes.urgent) ? ' urgent' : ''));
+      c.appendChild(el('strong', unit + ' ' + bed));
+      var bar = el('div', null, 'bar'), add = el('button', 'Add room checks');
+      add.onclick = function () { $('unit').value = unit; picked = ''; pick(bed); $('newbed').scrollIntoView(); };
+      bar.appendChild(add); c.appendChild(bar); findings(c, mine);
+      cards.push({ rank: mine.some(window.notes.urgent) ? 1 : 0, name: unit + ' ' + bed, el: c });
+    });
+    cards.sort(function (a, b) { return b.rank - a.rank || a.name.localeCompare(b.name, undefined, { numeric: true }); });
+    var list = $('rooms'); list.textContent = '';
+    cards.forEach(function (c) { list.appendChild(c.el); });
+    var other = $('list'); other.textContent = '';
+    if (loose.length) other.appendChild(el('h2', 'Items with no room'));
+    loose.forEach(function (i) { other.appendChild(window.notes.box(i, false)); });
+    if (!cards.length && !loose.length) list.appendChild(el('p', 'Nothing yet. Paste your morning note or tap a bed.', 'meta'));
+
+    var by = {};
+    var count = function (k, ok) { var r = by[k] = by[k] || { done: 0, total: 0 }; r.total++; if (ok) r.done++; };
+    n.items.forEach(function (i) { count(i.type, i.status === 'fixed'); });
+    s.rooms.forEach(function (r) { checks(r, now).forEach(function (c) { count(c[0].replace(/ \(ordered .*\)$/, ''), c[1] === 'y'); }); });
+    table($('types'), ['Audit', 'Done', 'Score'], Object.keys(by).sort().map(function (k) { return [k, by[k].done + ' of ' + by[k].total, pct(by[k])]; }));
+
+    var days = {};
+    n.history.forEach(function (h) { days[h.day] = { done: h.fixed, total: h.total }; });
+    s.history.forEach(function (h) { var d = days[h.day] = days[h.day] || { done: 0, total: 0 }; d.done += h.done; d.total += h.total; });
+    table($('history'), ['Day', 'Done', 'Score'], Object.keys(days).sort().reverse().slice(0, 30).map(function (k) { return [k, days[k].done + ' of ' + days[k].total, pct(days[k])]; }));
+  }
+  function table(node, head, data) {
+    node.textContent = '';
+    [head].concat(data).forEach(function (row, i) { var tr = el('tr'); row.forEach(function (c) { tr.appendChild(el(i ? 'td' : 'th', c)); }); node.appendChild(tr); });
   }
 
   function add(admission) {
@@ -189,21 +244,8 @@
       return open.length ? '- ' + name(r) + ': ' + open.join('; ') : '';
     }).filter(Boolean).join('\n');
   };
-  $('rcopy').onclick = function () {
-    var out = window.roomSummary() || 'No rooms listed.';
-    navigator.clipboard.writeText(out).then(function () { alert('Summary copied.'); }, function () { prompt('Copy this:', out); });
-  };
-  function tab(rooms) {
-    $('tabRooms').hidden = !rooms; $('tabNote').hidden = rooms;
-    $('btnRooms').className = rooms ? 'sel' : ''; $('btnNote').className = rooms ? '' : 'sel';
-    if (rooms) render();
-    try { localStorage.setItem('daily_tab', rooms ? 'rooms' : 'note'); } catch (e) {}
-  }
-  $('btnRooms').onclick = function () { tab(true); };
-  $('btnNote').onclick = function () { tab(false); };
+  window.renderAll = render;
   document.addEventListener('visibilitychange', function () { if (!document.hidden) render(); });
-  setInterval(function () { if (!$('tabRooms').hidden && !/INPUT|SELECT/.test(document.activeElement.tagName)) render(); }, 60000);
+  setInterval(function () { if (!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) render(); }, 60000);
   render();
-  var last; try { last = localStorage.getItem('daily_tab'); } catch (e) {}
-  tab(last === 'rooms');
 })();

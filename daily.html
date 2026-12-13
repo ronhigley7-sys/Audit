@@ -9,7 +9,7 @@
 :root{color-scheme:light dark}
 body{font-family:system-ui,sans-serif;margin:0 auto;padding:14px;max-width:640px;font-size:16px}
 h1{font-size:20px;margin:4px 0 10px}h2{font-size:15px;margin:18px 0 6px}
-textarea{width:100%;box-sizing:border-box;min-height:110px;font:inherit;padding:8px}
+textarea{width:100%;box-sizing:border-box;min-height:80px;margin-top:8px;font:inherit;padding:8px}
 button,select{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid #8886;background:#8881;color:inherit}
 .bar{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 .score{font-size:30px;font-weight:700}
@@ -26,25 +26,15 @@ small{opacity:.7}
 .on[data-s="y"]{background:#1f8a4c;color:#fff}.on[data-s="n"]{background:#b3541e;color:#fff}.on[data-s="na"]{background:#666;color:#fff}
 .good{color:#1f8a4c;font-size:14px;font-weight:600}.bad{color:#d63b3b;font-size:14px;font-weight:700}h3{font-size:14px;margin:12px 0 4px}[hidden]{display:none}
 .beds{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.beds button{padding:10px 2px}.beds .added{background:#1f8a4c;color:#fff}
+.finding{border-top:1px solid #8884;padding:8px 0}.finding.urgent{border-left:4px solid #d63b3b;padding-left:8px}.finding.fixed{opacity:.55}
 </style>
 </head>
 <body>
 <h1>Daily Audit Check</h1>
-<div class="bar"><button id="btnNote" class="sel">Morning list</button><button id="btnRooms">Room checks</button></div>
-<div id="tabNote">
+<div><span class="score" id="score">–</span> <span id="counts" class="meta"></span></div>
 <textarea id="paste" placeholder="Paste your morning audit note here"></textarea>
 <div class="bar"><button id="add">Add to today</button></div>
-<div><span class="score" id="score">–</span> <span id="counts" class="meta"></span></div>
-<div class="bar">
-  <select id="filter"><option value="open">Still open</option><option value="all">All</option><option value="missed">Not done</option><option value="fixed">Done</option></select>
-  <button id="email">Email end-of-day follow-up</button><button id="copy">Copy</button>
-</div>
-<div id="list"></div>
-<h2>By audit type (today)</h2><table id="types"></table>
-<h2>Past days (counts only)</h2><table id="history"></table>
-</div>
-<div id="tabRooms" hidden>
-<div class="bar"><select id="unit" aria-label="Unit"><option>3B</option><option>3C</option></select><span class="meta">Tap a bed to add it. Green = already listed.</span></div>
+<div class="bar"><select id="unit" aria-label="Unit"><option>3B</option><option>3C</option></select><span class="meta">Tap a bed to add room checks. Green = already listed.</span></div>
 <div id="beds" class="beds"></div>
 <div id="newbed" class="item" hidden>
 <strong id="picked"></strong>
@@ -52,17 +42,17 @@ small{opacity:.7}
 <div class="bar"><button id="addHere">Already on the unit</button></div>
 <div class="bar"><label>Hit the floor <input id="arrived" type="datetime-local"></label><button id="addAdmit">New admission</button></div>
 </div>
-<div><span class="score" id="rscore">–</span> <span id="rcounts" class="meta"></span></div>
-<div class="bar"><button id="remail">Email end-of-day follow-up</button><button id="rcopy">Copy</button></div>
 <div id="rooms"></div>
-<h2>Past days</h2><table id="rhistory"></table>
-<small>Room numbers stay on this phone. This is your audit record; SI and 1:1 checks still happen in real time on the unit.</small>
-</div>
+<div id="list"></div>
+<div class="bar"><button id="email">Email end-of-day follow-up</button><button id="copy">Copy</button></div>
+<h2>By audit (today)</h2><table id="types"></table>
+<h2>Past days</h2><table id="history"></table>
+<small>SI and 1:1 checks still happen in real time on the unit; this is your audit record.</small>
 <div class="bar"><button id="clear">Erase everything on this device</button></div>
-<small>Saved in this browser. Only "Add to coaching" sends anything: staff name, audit item, unit and date to your Command Center. Score = items marked Done out of all items listed that day.</small>
+<small>Saved in this browser. Only "Add to coaching" sends anything: staff name, audit item, unit and date to your Command Center. Score = morning items and room checks done out of all listed that day.</small>
 <script src="demo.js"></script>
 <script src="findings.js"></script>
-<script src="daily.js?v=spec"></script>
-<script src="rooms.js?v=beds"></script>
+<script src="daily.js?v=one"></script>
+<script src="rooms.js?v=one"></script>
 </body>
 </html>
