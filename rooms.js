@@ -11,8 +11,22 @@
   var SIT = [['sight', 'Sight of patient'], ['distract', 'Free of distractions'], ['food', 'Free of food / uncovered drinks'], ['unsafe', 'Unsafe items removed'],
     ['scrubs', 'Paper scrubs'], ['tips', 'Sitter quick tips', true], ['log', 'Sitter log complete'], ['checklist', 'Patient safety checklist complete']];
   // Central line items follow the bundle points in Command Center's education sheet; Foley items its huddle topic.
-  var FOLEY = [['order', 'Order in place'], ['ind', 'Indication documented / still needed'], ['peri', 'Peri-care done twice'], ['bag', 'Bag below bladder, off floor'], ['secure', 'Catheter secured']];
-  var LINE = [['need', 'Still needed (reviewed today)'], ['dress', 'Dressing intact, dated, within 7 days'], ['caps', 'Caps changed within 96 h', true], ['chg', 'CHG bath today']];
+  var FOLEY = [['order', 'Order in place'], ['ind', 'Still needed (reviewed today)'], ['peri', 'Peri-care done twice'], ['bag', 'Bag below bladder, off floor'], ['secure', 'Catheter secured']];
+  // Reasons follow the CDC list of appropriate uses. The last two count as a miss.
+  var REASONS = [['retention', 'Acute retention / blockage'], ['output', 'Strict output, critically ill'], ['periop', 'Surgery / procedure'],
+    ['wound', 'Open sacral or perineal wound, incontinent'], ['immobile', 'Must stay immobile (spine or pelvic injury)'], ['comfort', 'Comfort / end of life'],
+    ['irrigate', 'Bladder irrigation or medication'], ['urology', 'Chronic or urology-placed catheter'],
+    ['other', 'Not an approved reason'], ['none', 'No reason documented']];
+  function badReason(r) { return r.foley && (r.foleyReason === 'other' || r.foleyReason === 'none'); }
+  var need = ['need', 'Still needed (reviewed today)'], dress = ['dress', 'Dressing intact, dated, within 7 days'], caps = ['caps', 'Caps changed within 96 h', true], chg = ['chg', 'CHG bath today'];
+  var LINES = {
+    picc: ['PICC line', [need, dress, caps, chg, ['arm', 'No BP or sticks in that arm']]],
+    hd: ['HD catheter', [need, dress, ['hdonly', 'Capped, not used for meds or draws'], chg]],
+    port: ['Mediport, accessed', [need, dress, ['needle', 'Access needle changed within 7 days'], caps, chg]],
+    portoff: ['Port, not accessed', [['site', 'Site intact, no redness or swelling'], ['flush', 'Flush up to date', true]]],
+    cvc: ['Other central line', [need, dress, caps, chg]]
+  };
+  function linesOf(r) { return r.lines || (r.line ? ['cvc'] : []); }
   function hasSitter(r) { return r.sitter === undefined ? !!r.si : r.sitter; }
   var BEDS = {
     '3B': '02-01 02-02 03-02 04-01 05-01 05-02 06-01 07-01 08-01 09-01 10-01 11-01 12-01 12-02 14-01 14-02 15-01 16-01 17-01 17-02 18-01 18-02 19-01'.split(' '),
@@ -51,7 +65,8 @@
     if (r.si) SI.forEach(function (c) { out.push(['SI: ' + c[1], r.daily['si_' + c[0]], 'si_' + c[0]]); });
     if (hasSitter(r)) SIT.forEach(function (c) { out.push(['Sitter: ' + c[1], r.daily['sit_' + c[0]], 'sit_' + c[0]]); });
     if (r.foley) FOLEY.forEach(function (c) { out.push(['Foley: ' + c[1], r.daily['foley_' + c[0]], 'foley_' + c[0]]); });
-    if (r.line) LINE.forEach(function (c) { out.push(['Central line: ' + c[1], r.daily['line_' + c[0]], 'line_' + c[0]]); });
+    if (badReason(r)) out.push(['Foley: no approved reason documented', 'n', 'foley_reason']);
+    linesOf(r).forEach(function (t) { LINES[t][1].forEach(function (c) { out.push([LINES[t][0] + ': ' + c[1], r.daily['line_' + t + '_' + c[0]], 'line_' + t + '_' + c[0]]); }); });
     (r.specimens || []).forEach(function (x) { out.push([x.what + ' specimen collection (ordered ' + nice(x.ordered) + ')', x.collected ? 'y' : x.missed ? 'n' : '', 'spec_' + x.id]); });
     return out.filter(function (c) { return c[1] !== 'na'; });
   }
@@ -70,13 +85,14 @@
   }
   function answer(r, k) {
     if (k === 'careplan') return r.started ? 'y' : '';
+    if (k === 'foley_reason') return badReason(r) ? 'n' : r.foleyReason ? 'y' : '';
     if (/^spec_/.test(k)) { var x = (r.specimens || []).filter(function (z) { return 'spec_' + z.id === k; })[0]; return x && x.collected ? 'y' : ''; }
     return ONCE.some(function (c) { return c[0] === k; }) ? r.once[k] : r.daily[k];
   }
   // The check no longer applies (specimen removed, SI or sitter audit stopped).
   function gone(r, k) {
     if (/^spec_/.test(k)) return !(r.specimens || []).some(function (z) { return 'spec_' + z.id === k; });
-    return (/^foley_/.test(k) && !r.foley) || (/^line_/.test(k) && !r.line) || (/^si_/.test(k) && !r.si) || (/^sit_/.test(k) && !hasSitter(r));
+    return (/^foley_/.test(k) && !r.foley) || (/^line_/.test(k) && linesOf(r).indexOf(k.split('_')[1]) < 0) || (/^si_/.test(k) && !r.si) || (/^sit_/.test(k) && !hasSitter(r));
   }
   function daysSince(date) { return Math.round((new Date(day(new Date()) + 'T12:00') - new Date(date + 'T12:00')) / 86400000); }
   function short(date) { return date.slice(5).replace('-', '/'); }
@@ -125,7 +141,7 @@
       row.appendChild(b);
     });
     box.appendChild(row);
-    if (r[group][key] === 'n') box.appendChild(window.coaching.control({ first: team(r), key: r.id + '|' + key + '|' + (group === 'daily' ? day(new Date()) : 'once'), unit: r.unit, tag: (/^foley_/.test(key) ? 'Foley: ' : /^line_/.test(key) ? 'Central line: ' : '') + label, type: /^si_/.test(key) ? 'behavioral' : /^sit_/.test(key) ? 'sitter' : 'chart' }));
+    if (r[group][key] === 'n') box.appendChild(window.coaching.control({ first: team(r), key: r.id + '|' + key + '|' + (group === 'daily' ? day(new Date()) : 'once'), unit: r.unit, tag: (/^foley_/.test(key) ? 'Foley: ' : /^line_/.test(key) ? LINES[key.split('_')[1]][0] + ': ' : '') + label, type: /^si_/.test(key) ? 'behavioral' : /^sit_/.test(key) ? 'sitter' : 'chart' }));
   }
 
   function specimens(box, r, now) {
@@ -204,10 +220,15 @@
       box.appendChild(add);
     }
   }
+  function lineSelect(sel, first, have) {
+    sel.textContent = ''; sel.setAttribute('aria-label', 'Central line type'); sel.appendChild(new Option(first, ''));
+    Object.keys(LINES).forEach(function (t) { if (have.indexOf(t) < 0) sel.appendChild(new Option(LINES[t][0], t)); });
+    return sel;
+  }
   function card(r, now) {
     var p = plan(r, now), list = checks(r, now), left = list.filter(function (c) { return c[1] === 'n'; }).length;
     var box = el('div', null, 'item' + (p === 'overdue' || r.si ? ' urgent' : ''));
-    var head = el('div'); head.appendChild(el('strong', name(r))); head.appendChild(el('span', (r.si ? ' · SI / Behavioral' : '') + (r.foley ? ' · Foley' : '') + (r.line ? ' · Central line' : '') + (r.arrived ? ' · hit floor ' + nice(r.arrived) : ' · already on unit'), 'meta')); box.appendChild(head);
+    var head = el('div'); head.appendChild(el('strong', name(r))); head.appendChild(el('span', (r.si ? ' · SI / Behavioral' : '') + (r.foley ? ' · Foley' : '') + linesOf(r).map(function (t) { return ' · ' + LINES[t][0]; }).join('') + (r.arrived ? ' · hit floor ' + nice(r.arrived) : ' · already on unit'), 'meta')); box.appendChild(head);
     var old = earlier(r);
     if (old.length) {
       var warn = el('div', null, 'carried');
@@ -235,8 +256,27 @@
     }
     ONCE.forEach(function (c) { mark(box, r, 'once', c[0], c[1]); });
     DAILY.forEach(function (c) { mark(box, r, 'daily', c[0], c[1], c[0] === 'weight'); });
-    if (r.foley) { box.appendChild(el('h3', 'Foley (today)')); FOLEY.forEach(function (c) { mark(box, r, 'daily', 'foley_' + c[0], c[1], c[2]); }); }
-    if (r.line) { box.appendChild(el('h3', 'Central line (today)')); LINE.forEach(function (c) { mark(box, r, 'daily', 'line_' + c[0], c[1], c[2]); }); }
+    if (r.foley) {
+      box.appendChild(el('h3', 'Foley (today)'));
+      var why = el('select'), bar1 = el('div', null, 'bar who'); why.setAttribute('aria-label', 'Reason for Foley');
+      why.appendChild(new Option('Reason for Foley…', ''));
+      REASONS.forEach(function (x) { why.appendChild(new Option(x[1], x[0])); });
+      why.value = r.foleyReason || '';
+      why.onchange = function () { change(r.id, function (x) { x.foleyReason = why.value; }); };
+      bar1.appendChild(why); box.appendChild(bar1);
+      if (badReason(r)) {
+        box.appendChild(el('div', 'No approved reason: check with the provider about removal.', 'bad'));
+        box.appendChild(window.coaching.control({ first: team(r), key: r.id + '|foley_reason|' + day(new Date()), unit: r.unit, tag: 'Foley: no approved reason documented', type: 'chart' }));
+      }
+      FOLEY.forEach(function (c) { mark(box, r, 'daily', 'foley_' + c[0], c[1], c[2]); });
+    }
+    linesOf(r).forEach(function (t) {
+      var head = el('div', null, 'check'), rm = el('button', 'Line removed');
+      head.appendChild(el('h3', LINES[t][0] + ' (today)')); head.firstChild.style.flex = '1';
+      rm.onclick = function () { change(r.id, function (x) { x.lines = linesOf(x).filter(function (z) { return z !== t; }); delete x.line; }); };
+      head.appendChild(rm); box.appendChild(head);
+      LINES[t][1].forEach(function (c) { mark(box, r, 'daily', 'line_' + t + '_' + c[0], c[1], c[2]); });
+    });
     specimens(box, r, now);
     if (r.si) { box.appendChild(el('h3', 'Behavioral / SI audit (today)')); SI.forEach(function (c) { mark(box, r, 'daily', 'si_' + c[0], c[1], c[2]); }); }
     if (hasSitter(r)) { box.appendChild(el('h3', 'Sitter audit (today)')); SIT.forEach(function (c) { mark(box, r, 'daily', 'sit_' + c[0], c[1], c[2]); }); }
@@ -252,7 +292,8 @@
     var del = el('button', 'Entered in error'); del.onclick = function () { if (!confirm('Delete ' + name(r) + ' without scoring it?')) return; var s = load(); s.rooms = s.rooms.filter(function (x) { return x.id !== r.id; }); save(s); render(); };
     var sit = el('button', hasSitter(r) ? 'Stop sitter audit' : 'Add sitter audit'); sit.onclick = function () { change(r.id, function (x) { x.sitter = !hasSitter(x); }); };
     var fo = el('button', r.foley ? 'Foley removed' : 'Add Foley'); fo.onclick = function () { change(r.id, function (x) { x.foley = !x.foley; }); };
-    var ln = el('button', r.line ? 'Central line removed' : 'Add central line'); ln.onclick = function () { change(r.id, function (x) { x.line = !x.line; }); };
+    var ln = lineSelect(el('select'), 'Add central line…', linesOf(r));
+    ln.onchange = function () { if (ln.value) change(r.id, function (x) { x.lines = linesOf(x).concat(ln.value); delete x.line; }); };
     foot.appendChild(fo); foot.appendChild(ln); foot.appendChild(si); foot.appendChild(sit); foot.appendChild(out); foot.appendChild(del); box.appendChild(foot);
     return box;
   }
@@ -353,8 +394,8 @@
     var arrived = admission ? new Date($('arrived').value).getTime() : 0;
     if (admission && !arrived) return alert('Enter when the patient hit the floor.');
     var s = load(), unit = $('unit').value;
-    s.rooms.push({ id: String(Date.now()), unit: unit, room: picked, arrived: arrived, started: 0, si: $('si').checked, foley: $('foley').checked, line: $('line').checked, once: {}, daily: {} });
-    save(s); picked = ''; $('si').checked = $('foley').checked = $('line').checked = false; render();
+    s.rooms.push({ id: String(Date.now()), unit: unit, room: picked, arrived: arrived, started: 0, si: $('si').checked, foley: $('foley').checked, lines: $('line').value ? [$('line').value] : [], once: {}, daily: {} });
+    save(s); picked = ''; $('si').checked = $('foley').checked = false; $('line').value = ''; render();
   }
   function listed(s, bed) { return s.rooms.filter(function (r) { return r.unit === $('unit').value && norm(r.room) === norm(bed); })[0]; }
   function pick(bed) {
@@ -378,6 +419,7 @@
     $('newbed').hidden = !picked;
     $('picked').textContent = picked ? unit + ' ' + picked : '';
   }
+  lineSelect($('line'), 'No central line', []);
   $('unit').onchange = function () { picked = ''; render(); };
   $('addAdmit').onclick = function () { add(true); };
   $('addHere').onclick = function () { add(false); };

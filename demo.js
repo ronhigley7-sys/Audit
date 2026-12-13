@@ -27,7 +27,7 @@
   var allSi = { si_cssr: 'y', si_order: 'y', si_log: 'y', si_belong: 'y', si_reassess: 'y', si_vitals: 'y', si_restraint: 'na', si_bert: 'na', si_dc: 'na' };
   var allSit = { sit_sight: 'y', sit_distract: 'y', sit_food: 'y', sit_unsafe: 'y', sit_scrubs: 'y', sit_tips: 'na', sit_log: 'y', sit_checklist: 'y' };
   var rooms = [
-    room(1, '3B', '06-01', 15, 0, false, { adm: 'n', molst: 'y' }, who('Nurse A', 'CA C', { foley_order: 'n', foley_ind: 'y', foley_peri: 'y', foley_bag: 'y', foley_secure: 'n' }), { night: night('Nurse D', 'CA F'), foley: true,
+    room(1, '3B', '06-01', 15, 0, false, { adm: 'n', molst: 'y' }, who('Nurse A', 'CA C', { foley_order: 'n', foley_ind: 'y', foley_peri: 'y', foley_bag: 'y', foley_secure: 'n' }), { night: night('Nurse D', 'CA F'), foley: true, foleyReason: 'retention',
       specimens: [{ id: 's1', what: 'Urine', ordered: now - 9 * h, collected: 0, missed: true }] }),
     room(2, '3C', '04-02', 20, 6, true, { adm: 'y', molst: 'y' }, who('Nurse B', 'CA G', { interv: 'y', review: 'y', si_cssr: 'y', si_order: 'y', si_log: 'n', sit_sight: 'y', sit_distract: 'y', sit_food: 'n', si_belong: 'y', si_reassess: 'n', si_vitals: 'y', si_restraint: 'na', si_bert: 'na', si_dc: 'na' }),
       { night: night('Nurse E', 'CA F'), open: { si_reassess: { since: day(3), label: 'SI: Re-assessments' } } }),
@@ -37,9 +37,9 @@
     room(5, '3B', '02-01', 26, 5, false, { adm: 'y', molst: 'y' }, who('Nurse A', 'CA G', { interv: 'y', review: 'y', weight: 'y' })),
     room(6, '3B', '14-01', 0, 0, false, { molst: 'y' }, who('Nurse B', 'CA C', { interv: 'y', review: 'y', weight: 'y' }),
       { specimens: [{ id: 's6', what: 'Sputum', ordered: now - 8 * h, collected: now - 6 * h }] }),
-    room(7, '3B', '17-02', 40, 9, false, { adm: 'y', molst: 'y' }, who('Nurse D', 'CA F', { interv: 'y', review: 'n', weight: 'na', line_need: 'y', line_dress: 'n', line_caps: 'y', line_chg: 'y' }), { night: night('Nurse A', 'CA G'), line: true }),
+    room(7, '3B', '17-02', 40, 9, false, { adm: 'y', molst: 'y' }, who('Nurse D', 'CA F', { interv: 'y', review: 'n', weight: 'na', line_picc_need: 'y', line_picc_dress: 'n', line_picc_caps: 'y', line_picc_chg: 'y', line_picc_arm: 'y' }), { night: night('Nurse A', 'CA G'), lines: ['picc'] }),
     room(8, '3C', '12-01', 10, 7, true, { adm: 'y', molst: 'y' }, who('Nurse E', 'CA G', Object.assign({ interv: 'y', review: 'y' }, allSi, allSit))),
-    room(9, '3C', '10-01', 0, 0, false, {}, who('Nurse B', 'CA C', { review: 'y', weight: 'y' }))
+    room(9, '3C', '10-01', 0, 0, false, {}, who('Nurse B', 'CA C', { review: 'y', weight: 'y', line_hd_need: 'y', line_hd_dress: 'y', line_hd_hdonly: 'n', line_hd_chg: 'y', line_portoff_site: 'y' }), { lines: ['hd', 'portoff'], foley: true, foleyReason: 'other' })
   ];
   // Two weeks of made-up past days; each one opens to show what was missed.
   var carried = ['3C 04-02: SI: Re-assessments', '3C 08-01: MOLST / code status correct', '3C 08-01: Daily weight done', '3C 10: Foley - Foley placed, no order'];
