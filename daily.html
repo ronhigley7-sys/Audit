@@ -43,7 +43,7 @@ body{max-width:1240px}textarea{min-height:120px}
 <body>
 <h1>Daily Audit Check</h1>
 <div><span class="score" id="score">–</span> <span id="counts" class="meta"></span></div>
-<div class="bar"><button id="printAM">Print morning sheet</button><button id="printPM">Print end-of-shift sheet</button></div>
+<div class="bar"><button id="printAM">Print morning sheet</button><button id="printPM">Print end-of-shift sheet</button><button id="lock" hidden>Lock</button></div>
 <div id="waiting" class="carried" hidden></div>
 <textarea id="paste" placeholder="Paste your morning audit note here"></textarea>
 <div class="bar"><button id="add">Add to today</button><button id="staffBtn">Load staff names</button></div>
@@ -68,5 +68,6 @@ body{max-width:1240px}textarea{min-height:120px}
 <script src="findings.js?v=float"></script>
 <script src="daily.js?v=who"></script>
 <script src="rooms.js?v=who"></script>
+<script src="lock.js?v=1"></script>
 </body>
 </html>
