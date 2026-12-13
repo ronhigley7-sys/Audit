@@ -21,7 +21,7 @@
   }
   localStorage.setItem('daily_rooms_v1_demo', JSON.stringify({ day: day(), gone: { done: 0, total: 0 }, rooms: [
     room(1, '3B', '06-01', 15, 0, false, { adm: 'n', molst: 'y' }, {}),
-    room(2, '3C', '04-02', 20, 6, true, { adm: 'y', molst: 'y' }, { interv: 'y', review: 'y', si_cssr: 'y', si_order: 'y', si_log: 'n', si_sight: 'y', si_belong: 'y', si_reassess: 'n', si_vitals: 'y', si_restraint: 'na', si_bert: 'na', si_dc: 'na' }),
+    room(2, '3C', '04-02', 20, 6, true, { adm: 'y', molst: 'y' }, { interv: 'y', review: 'y', si_cssr: 'y', si_order: 'y', si_log: 'n', sit_sight: 'y', sit_distract: 'y', sit_food: 'n', si_belong: 'y', si_reassess: 'n', si_vitals: 'y', si_restraint: 'na', si_bert: 'na', si_dc: 'na' }),
     room(3, '3C', '08-01', 30, 14, false, { adm: 'y', molst: 'n' }, { interv: 'n', review: 'y', weight: 'n' }),
     room(4, '3B', '11-01', 3, 0, false, { adm: 'y' }, {}),
     room(5, '3B', '02-01', 26, 5, false, { adm: 'y', molst: 'y' }, { interv: 'y', review: 'y' })

@@ -4,8 +4,13 @@
   var ONCE = [['adm', 'Admission documentation complete'], ['molst', 'MOLST / code status correct']];
   var DAILY = [['interv', 'Care plan has interventions'], ['review', 'Care plan reviewed today'], ['weight', 'Daily weight done']];
   var SPECIMENS = ['Urine', 'Stool', 'Sputum', 'Blood culture', 'Swab', 'Blood', 'Other'];
-  var SI = [['cssr', 'CSSR'], ['order', '1:1 order'], ['log', 'Sitter log'], ['sight', 'Patient in sight, sitter not distracted'], ['belong', 'Belongings secured'],
-    ['reassess', 'Re-assessments'], ['vitals', 'Vitals'], ['restraint', 'Restraints'], ['bert', 'BERT'], ['dc', "1:1 D/C'd"]];
+  // Items and answer choices match the Smartsheet "Inpatient Behavior Health Audits" and "Inpatient Sitter Audits".
+  // The third value is true where the sheet allows N/A.
+  var SI = [['cssr', 'CSSR', true], ['order', '1:1 order', true], ['log', 'Sitter log', true], ['belong', 'Belongings'], ['reassess', 'Re-assessments'],
+    ['dc', "1:1 D/C'd", true], ['vitals', 'Vitals'], ['restraint', 'Restraints'], ['bert', 'BERT']];
+  var SIT = [['sight', 'Sight of patient'], ['distract', 'Free of distractions'], ['food', 'Free of food / uncovered drinks'], ['unsafe', 'Unsafe items removed'],
+    ['scrubs', 'Paper scrubs'], ['tips', 'Sitter quick tips', true], ['log', 'Sitter log complete'], ['checklist', 'Patient safety checklist complete']];
+  function hasSitter(r) { return r.sitter === undefined ? !!r.si : r.sitter; }
   var BEDS = {
     '3B': '02-01 02-02 03-02 04-01 05-01 05-02 06-01 07-01 08-01 09-01 10-01 11-01 12-01 12-02 14-01 14-02 15-01 16-01 17-01 17-02 18-01 18-02 19-01'.split(' '),
     '3C': '03-01 03-02 04-01 04-02 05-01 06-02 07-01 07-02 08-01 09-01 10-01 10-02 11-01 12-01 14-01'.split(' ')
@@ -34,6 +39,7 @@
     if (p !== 'pending' && p !== 'none') out.push(['Care plan started within ' + HOURS + ' h', p === 'ontime' ? 'y' : 'n']);
     DAILY.forEach(function (c) { out.push([c[1], r.daily[c[0]]]); });
     if (r.si) SI.forEach(function (c) { out.push(['SI: ' + c[1], r.daily['si_' + c[0]]]); });
+    if (hasSitter(r)) SIT.forEach(function (c) { out.push(['Sitter: ' + c[1], r.daily['sit_' + c[0]]]); });
     (r.specimens || []).forEach(function (x) { out.push([x.what + ' specimen collected (ordered ' + nice(x.ordered) + ')', x.collected ? 'y' : 'n']); });
     return out.filter(function (c) { return c[1] !== 'na'; });
   }
@@ -70,7 +76,7 @@
       row.appendChild(b);
     });
     box.appendChild(row);
-    if (r[group][key] === 'n') box.appendChild(window.coaching.control({ first: team(r), key: r.id + '|' + key + '|' + (group === 'daily' ? day(new Date()) : 'once'), unit: r.unit, tag: label, type: /^si_/.test(key) ? 'behavioral' : 'chart' }));
+    if (r[group][key] === 'n') box.appendChild(window.coaching.control({ first: team(r), key: r.id + '|' + key + '|' + (group === 'daily' ? day(new Date()) : 'once'), unit: r.unit, tag: label, type: /^si_/.test(key) ? 'behavioral' : /^sit_/.test(key) ? 'sitter' : 'chart' }));
   }
 
   function specimens(box, r, now) {
@@ -132,7 +138,8 @@
     ONCE.forEach(function (c) { mark(box, r, 'once', c[0], c[1]); });
     DAILY.forEach(function (c) { mark(box, r, 'daily', c[0], c[1], c[0] === 'weight'); });
     specimens(box, r, now);
-    if (r.si) { box.appendChild(el('h3', 'Behavioral / SI audit (today)')); SI.forEach(function (c) { mark(box, r, 'daily', 'si_' + c[0], c[1], true); }); }
+    if (r.si) { box.appendChild(el('h3', 'Behavioral / SI audit (today)')); SI.forEach(function (c) { mark(box, r, 'daily', 'si_' + c[0], c[1], c[2]); }); }
+    if (hasSitter(r)) { box.appendChild(el('h3', 'Sitter audit (today)')); SIT.forEach(function (c) { mark(box, r, 'daily', 'sit_' + c[0], c[1], c[2]); }); }
     box.appendChild(el('div', left ? left + ' room checks still open or No' : 'All room checks complete', left ? 'meta' : 'good'));
     var foot = el('div', null, 'bar');
     var si = el('button', r.si ? 'Stop SI audit' : 'Add SI audit'); si.onclick = function () { change(r.id, function (x) { x.si = !x.si; }); };
@@ -143,7 +150,8 @@
       s.gone.done += t.done; s.gone.total += t.total; s.rooms = s.rooms.filter(function (x) { return x.id !== r.id; }); save(s); render();
     };
     var del = el('button', 'Entered in error'); del.onclick = function () { if (!confirm('Delete ' + name(r) + ' without scoring it?')) return; var s = load(); s.rooms = s.rooms.filter(function (x) { return x.id !== r.id; }); save(s); render(); };
-    foot.appendChild(si); foot.appendChild(out); foot.appendChild(del); box.appendChild(foot);
+    var sit = el('button', hasSitter(r) ? 'Stop sitter audit' : 'Add sitter audit'); sit.onclick = function () { change(r.id, function (x) { x.sitter = !hasSitter(x); }); };
+    foot.appendChild(si); foot.appendChild(sit); foot.appendChild(out); foot.appendChild(del); box.appendChild(foot);
     return box;
   }
 
