@@ -79,7 +79,7 @@
   function earlier(r) {
     var today = day(new Date());
     return Object.keys(r.open || {}).filter(function (k) { var v = answer(r, k); return r.open[k].since < today && v !== 'y' && v !== 'na' && !gone(r, k); })
-      .map(function (k) { var o = r.open[k]; return { label: o.label, since: o.since, days: daysSince(o.since) }; });
+      .map(function (k) { var o = r.open[k]; return { key: k, label: o.label, since: o.since, days: daysSince(o.since) }; });
   }
   function ageText(x) { return 'since ' + short(x.since) + ' (' + x.days + (x.days === 1 ? ' day)' : ' days)'); }
   function tally(list, now) {
@@ -372,6 +372,79 @@
   $('unit').onchange = function () { picked = ''; render(); };
   $('addAdmit').onclick = function () { add(true); };
   $('addHere').onclick = function () { add(false); };
+  // Printed sheets for staff: room and item only. No staff names or scores.
+  var PRINTED = 'daily_print_v1' + (window.DEMO || '');
+  // Same spelling of the bed for morning findings and room checks ("4-2" prints as "04-02").
+  function place(i, rooms) {
+    var k = bedFor(i, rooms);
+    if (!k) return [i.unit, i.room].filter(Boolean).join(' ') || 'No room';
+    var have = rooms.filter(function (r) { return r.unit + ' ' + norm(r.room) === k; })[0];
+    var bed = BEDS[i.unit].filter(function (b) { return i.unit + ' ' + norm(b) === k; })[0];
+    return have ? name(have) : bed ? i.unit + ' ' + bed : k;
+  }
+  function issues() {
+    var s = load(), now = Date.now(), out = [];
+    s.rooms.forEach(function (r) {
+      var mine = {};
+      function put(k, text, since) { mine[k] = mine[k] || { key: r.id + '|' + k, place: name(r), text: text }; if (since) mine[k].since = since; }
+      var p = plan(r, now);
+      checks(r, now).forEach(function (c) {
+        if (c[1] !== 'n') return;
+        if (c[2] !== 'careplan') return put(c[2], c[0]);
+        // A late start is worth knowing about but there is nothing left to do.
+        if (p === 'late') mine.late = { key: r.id + '|late', place: name(r), text: 'Care plan was started late', late: true };
+        else put(c[2], 'Care plan OVERDUE');
+      });
+      earlier(r).forEach(function (x) { put(x.key, x.label, x.since); });
+      if (p === 'pending') put('careplan', 'Care plan due ' + nice(r.arrived + HOURS * 3600000));
+      (r.specimens || []).forEach(function (x) { if (!x.collected && !x.missed) put('spec_' + x.id, 'Collect ' + x.what + ' specimen (ordered ' + nice(x.ordered) + ')'); });
+      Object.keys(mine).forEach(function (k) { out.push(mine[k]); });
+    });
+    window.notes.load().items.forEach(function (i) {
+      if (i.status !== 'fixed') out.push({ key: 'note|' + i.id, place: place(i, s.rooms), text: i.type + ' - ' + i.text, since: i.since });
+    });
+    return out;
+  }
+  // Has something from the morning sheet been taken care of?
+  function finished(key) {
+    var part = key.split('|');
+    if (part[0] === 'note') return window.notes.load().items.some(function (i) { return String(i.id) === part[1] && i.status === 'fixed'; });
+    var r = load().rooms.filter(function (x) { return x.id === part[0]; })[0];
+    if (!r) return false; // room discharged or deleted
+    var v = answer(r, part[1]);
+    return v === 'y' || v === 'na';
+  }
+  function section(box, title, list, mark) {
+    box.appendChild(el('h2', title + ' (' + list.length + ')'));
+    if (!list.length) return box.appendChild(el('p', 'None.'));
+    var places = {};
+    list.forEach(function (x) { (places[x.place] = places[x.place] || []).push(x); });
+    Object.keys(places).sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); }).forEach(function (p) {
+      var room = el('div', null, 'proom'); room.appendChild(el('strong', p));
+      places[p].forEach(function (x) { room.appendChild(el('div', mark + ' ' + x.text + (x.since ? ' (since ' + short(x.since) + ')' : ''))); });
+      box.appendChild(room);
+    });
+  }
+  function printSheet(end) {
+    var list = issues(), today = day(new Date()), saved;
+    try { saved = JSON.parse(localStorage.getItem(PRINTED)); } catch (e) {}
+    if (!saved || saved.day !== today) saved = { day: today, items: [] };
+    var box = $('printout'); box.textContent = '';
+    box.appendChild(el('h1', (end ? 'End of shift' : 'Morning') + ' - items to fix'));
+    box.appendChild(el('p', nice(Date.now()) + (window.DEMO ? ' · SAMPLE DATA' : '')));
+    section(box, end ? 'Still not done' : 'To do', list.filter(function (x) { return !end || !x.late; }), '\u2610');
+    if (end && list.some(function (x) { return x.late; })) section(box, 'Late, already started', list.filter(function (x) { return x.late; }), '\u2022');
+    if (end) {
+      if (saved.items.length) section(box, 'Done since the morning sheet', saved.items.filter(function (x) { return finished(x.key); }), '\u2611');
+    } else {
+      list.forEach(function (x) { if (!x.late && !saved.items.some(function (y) { return y.key === x.key; })) saved.items.push(x); });
+      try { localStorage.setItem(PRINTED, JSON.stringify(saved)); } catch (e) {}
+    }
+    box.appendChild(el('p', 'Contains room numbers. Do not post. Shred after the shift.'));
+    window.print();
+  }
+  $('printAM').onclick = function () { printSheet(false); };
+  $('printPM').onclick = function () { printSheet(true); };
   window.roomSummary = function () {
     var s = load(), now = Date.now(), t = totals(s, now);
     if (!t.total) return '';
