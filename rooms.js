@@ -55,7 +55,7 @@
     if (r.started) return r.started <= due ? 'ontime' : 'late';
     return now > due ? 'overdue' : 'pending';
   }
-  var MOLST_WHY = [['unsigned', 'Not signed'], ['sticker', 'No patient sticker'], ['page3', 'Page 3 needs updating'], ['week', 'Inpatient over 7 days, review due'], ['other', 'Other']];
+  var MOLST_WHY = [['unsigned', 'Not signed'], ['sticker', 'Has a patient sticker (not allowed)'], ['page3', 'Page 3 needs updating'], ['week', 'Inpatient over 7 days, review due'], ['other', 'Other']];
   function withWhy(r, key, label) {
     if (key !== 'molst' || r.once.molst !== 'n' || !(r.molstWhy || []).length) return label;
     return label + ' - ' + MOLST_WHY.filter(function (w) { return r.molstWhy.indexOf(w[0]) >= 0; }).map(function (w) { return w[1].toLowerCase(); }).join(', ');
