@@ -33,16 +33,55 @@
     if (r.started) return r.started <= due ? 'ontime' : 'late';
     return now > due ? 'overdue' : 'pending';
   }
+  // Each check is [label, answer, key]. A pass or a late care plan counts once, on the day it happened;
+  // something still not done counts every day until it is.
   function checks(r, now) {
-    var out = ONCE.map(function (c) { return [c[1], r.once[c[0]]]; });
+    var today = day(new Date(now));
+    var out = ONCE.map(function (c) {
+      var v = r.once[c[0]], on = (r.onceOn || {})[c[0]];
+      return [c[1], v === 'y' && on && on !== today ? 'na' : v, c[0]];
+    });
     var p = plan(r, now);
-    if (p !== 'pending' && p !== 'none') out.push(['Care plan started within ' + HOURS + ' h', p === 'ontime' ? 'y' : 'n']);
-    DAILY.forEach(function (c) { out.push([c[1], r.daily[c[0]]]); });
-    if (r.si) SI.forEach(function (c) { out.push(['SI: ' + c[1], r.daily['si_' + c[0]]]); });
-    if (hasSitter(r)) SIT.forEach(function (c) { out.push(['Sitter: ' + c[1], r.daily['sit_' + c[0]]]); });
-    (r.specimens || []).forEach(function (x) { out.push([x.what + ' specimen collection (ordered ' + nice(x.ordered) + ')', x.collected ? 'y' : x.missed ? 'n' : '']); });
+    if (p === 'overdue') out.push(['Care plan started within ' + HOURS + ' h', 'n', 'careplan']);
+    else if ((p === 'ontime' || p === 'late') && day(new Date(r.started)) === today) out.push(['Care plan started within ' + HOURS + ' h', p === 'ontime' ? 'y' : 'n', 'careplan']);
+    DAILY.forEach(function (c) { out.push([c[1], r.daily[c[0]], c[0]]); });
+    if (r.si) SI.forEach(function (c) { out.push(['SI: ' + c[1], r.daily['si_' + c[0]], 'si_' + c[0]]); });
+    if (hasSitter(r)) SIT.forEach(function (c) { out.push(['Sitter: ' + c[1], r.daily['sit_' + c[0]], 'sit_' + c[0]]); });
+    (r.specimens || []).forEach(function (x) { out.push([x.what + ' specimen collection (ordered ' + nice(x.ordered) + ')', x.collected ? 'y' : x.missed ? 'n' : '', 'spec_' + x.id]); });
     return out.filter(function (c) { return c[1] !== 'na'; });
   }
+  function missedList(r, now) { return checks(r, now).filter(function (c) { return c[1] === 'n'; }).map(function (c) { return name(r) + ': ' + c[0]; }); }
+
+  // At the end of a day, remember what was not done. It stays until marked Yes or N/A.
+  function carry(r, date, end) {
+    var open = r.open || {};
+    checks(r, end).forEach(function (c) {
+      if (c[2] === 'careplan' && r.started) delete open.careplan;
+      else if (c[1] === 'n') open[c[2]] = open[c[2]] || { since: date, label: c[0] };
+      else if (c[1] === 'y') delete open[c[2]];
+    });
+    Object.keys(open).forEach(function (k) { if (answer(r, k) === 'na' || answer(r, k) === 'y' || gone(r, k)) delete open[k]; });
+    r.open = open;
+  }
+  function answer(r, k) {
+    if (k === 'careplan') return r.started ? 'y' : '';
+    if (/^spec_/.test(k)) { var x = (r.specimens || []).filter(function (z) { return 'spec_' + z.id === k; })[0]; return x && x.collected ? 'y' : ''; }
+    return ONCE.some(function (c) { return c[0] === k; }) ? r.once[k] : r.daily[k];
+  }
+  // The check no longer applies (specimen removed, SI or sitter audit stopped).
+  function gone(r, k) {
+    if (/^spec_/.test(k)) return !(r.specimens || []).some(function (z) { return 'spec_' + z.id === k; });
+    return (/^si_/.test(k) && !r.si) || (/^sit_/.test(k) && !hasSitter(r));
+  }
+  function daysSince(date) { return Math.round((new Date(day(new Date()) + 'T12:00') - new Date(date + 'T12:00')) / 86400000); }
+  function short(date) { return date.slice(5).replace('-', '/'); }
+  // Misses from earlier days that are still not done.
+  function earlier(r) {
+    var today = day(new Date());
+    return Object.keys(r.open || {}).filter(function (k) { var v = answer(r, k); return r.open[k].since < today && v !== 'y' && v !== 'na' && !gone(r, k); })
+      .map(function (k) { var o = r.open[k]; return { label: o.label, since: o.since, days: daysSince(o.since) }; });
+  }
+  function ageText(x) { return 'since ' + short(x.since) + ' (' + x.days + (x.days === 1 ? ' day)' : ' days)'); }
   function tally(list, now) {
     var t = { done: 0, total: 0 };
     list.forEach(function (r) { checks(r, now).forEach(function (c) { if (c[1] === 'y') { t.total++; t.done++; } else if (c[1] === 'n') t.total++; }); });
@@ -57,7 +96,9 @@
     s = s || { day: today, rooms: [], history: [], gone: { done: 0, total: 0 } };
     if (s.day !== today) {
       var end = new Date(s.day + 'T23:59:59').getTime(), t = totals(s, end);
-      if (t.total) s.history.unshift({ day: s.day, done: t.done, total: t.total });
+      var list = (s.gone.list || []).slice();
+      s.rooms.forEach(function (r) { list = list.concat(missedList(r, end)); carry(r, s.day, end); });
+      if (t.total) s.history.unshift({ day: s.day, done: t.done, total: t.total, list: list });
       s.history = s.history.slice(0, 90);
       s.rooms.forEach(function (r) { r.daily = {}; r.specimens = (r.specimens || []).filter(function (x) { return !x.collected; }); });
       s.gone = { done: 0, total: 0 }; s.day = today; save(s);
@@ -72,7 +113,10 @@
     var opts = [['y', 'Yes'], ['n', 'No']]; if (allowNA) opts.push(['na', 'N/A']);
     opts.forEach(function (o) {
       var b = el('button', o[1], r[group][key] === o[0] ? 'on' : ''); b.dataset.s = o[0];
-      b.onclick = function () { change(r.id, function (x) { x[group][key] = x[group][key] === o[0] ? '' : o[0]; }); };
+      b.onclick = function () { change(r.id, function (x) {
+        x[group][key] = x[group][key] === o[0] ? '' : o[0];
+        if (group === 'once') (x.onceOn = x.onceOn || {})[key] = day(new Date());
+      }); };
       row.appendChild(b);
     });
     box.appendChild(row);
@@ -159,6 +203,13 @@
     var p = plan(r, now), list = checks(r, now), left = list.filter(function (c) { return c[1] === 'n'; }).length;
     var box = el('div', null, 'item' + (p === 'overdue' || r.si ? ' urgent' : ''));
     var head = el('div'); head.appendChild(el('strong', name(r))); head.appendChild(el('span', (r.si ? ' · SI / Behavioral' : '') + (r.arrived ? ' · hit floor ' + nice(r.arrived) : ' · already on unit'), 'meta')); box.appendChild(head);
+    var old = earlier(r);
+    if (old.length) {
+      var warn = el('div', null, 'carried');
+      warn.appendChild(el('strong', 'Still not done from earlier days'));
+      old.forEach(function (x) { warn.appendChild(el('div', x.label + ' · ' + ageText(x))); });
+      box.appendChild(warn);
+    }
     assigned(box, r);
     if (p !== 'none') {
       var due = r.arrived + HOURS * 3600000;
@@ -189,7 +240,7 @@
     out.onclick = function () {
       if (!confirm('Remove ' + name(r) + '?')) return;
       var s = load(), gone = s.rooms.filter(function (x) { return x.id === r.id; }), t = tally(gone, Date.now());
-      s.gone.done += t.done; s.gone.total += t.total; s.rooms = s.rooms.filter(function (x) { return x.id !== r.id; }); save(s); render();
+      s.gone.done += t.done; s.gone.total += t.total; s.gone.list = (s.gone.list || []).concat(gone.length ? missedList(gone[0], Date.now()) : []); s.rooms = s.rooms.filter(function (x) { return x.id !== r.id; }); save(s); render();
     };
     var del = el('button', 'Entered in error'); del.onclick = function () { if (!confirm('Delete ' + name(r) + ' without scoring it?')) return; var s = load(); s.rooms = s.rooms.filter(function (x) { return x.id !== r.id; }); save(s); render(); };
     var sit = el('button', hasSitter(r) ? 'Stop sitter audit' : 'Add sitter audit'); sit.onclick = function () { change(r.id, function (x) { x.sitter = !hasSitter(x); }); };
@@ -231,7 +282,7 @@
       var key = r.unit + ' ' + norm(r.room), mine = byBed[key] || [];
       delete byBed[key];
       var c = card(r, now); c.id = 'room-' + r.id; findings(c, mine);
-      var rank = (plan(r, now) === 'overdue' ? 4 : 0) + (r.si ? 2 : 0) + (mine.some(window.notes.urgent) ? 1 : 0);
+      var rank = (earlier(r).length ? 8 : 0) + (plan(r, now) === 'overdue' ? 4 : 0) + (r.si ? 2 : 0) + (mine.some(window.notes.urgent) ? 1 : 0);
       return { rank: rank, name: name(r), el: c };
     });
     Object.keys(byBed).forEach(function (key) {
@@ -247,6 +298,19 @@
     cards.sort(function (a, b) { return b.rank - a.rank || a.name.localeCompare(b.name, undefined, { numeric: true }); });
     var list = $('rooms'); list.textContent = '';
     cards.forEach(function (c) { list.appendChild(c.el); });
+    var waiting = [];
+    s.rooms.forEach(function (r) { earlier(r).forEach(function (x) { waiting.push({ text: name(r) + ' · ' + x.label, since: x.since, days: x.days, go: 'room-' + r.id }); }); });
+    n.items.forEach(function (i) { if (i.since && i.status !== 'fixed') waiting.push({ text: [i.unit, i.room].filter(Boolean).join(' ') + ' · ' + i.type + ' - ' + i.text, since: i.since, days: daysSince(i.since), go: '' }); });
+    waiting.sort(function (a, b) { return b.days - a.days; });
+    var top = $('waiting'); top.textContent = ''; top.hidden = !waiting.length;
+    if (waiting.length) top.appendChild(el('strong', 'Not done from earlier days: ' + waiting.length));
+    waiting.forEach(function (w) {
+      var line = el('div', w.text + ' · ' + ageText(w));
+      if (w.go) line.onclick = function () { $(w.go).scrollIntoView(); };
+      top.appendChild(line);
+    });
+    window.waitingText = waiting.length ? ['Still not done from earlier days: ' + waiting.length].concat(waiting.map(function (w) { return '- ' + w.text + ' - ' + ageText(w); })).join('\n') : '';
+
     var other = $('list'); other.textContent = '';
     if (loose.length) other.appendChild(el('h2', 'Items with no room'));
     loose.forEach(function (i) { other.appendChild(window.notes.box(i, false)); });
@@ -259,9 +323,17 @@
     table($('types'), ['Audit', 'Missed', 'Score'], Object.keys(by).sort(function (a, b) { return (by[b].total - by[b].done) - (by[a].total - by[a].done) || a.localeCompare(b); }).map(function (k) { return [k, (by[k].total - by[k].done) + ' of ' + by[k].total, pct(by[k])]; }));
 
     var days = {};
-    n.history.forEach(function (h) { days[h.day] = { done: h.fixed, total: h.fixed + h.missed }; });
-    s.history.forEach(function (h) { var d = days[h.day] = days[h.day] || { done: 0, total: 0 }; d.done += h.done; d.total += h.total; });
-    table($('history'), ['Day', 'Missed', 'Score'], Object.keys(days).filter(function (k) { return days[k].total; }).sort().reverse().slice(0, 30).map(function (k) { return [k, (days[k].total - days[k].done) + ' of ' + days[k].total, pct(days[k])]; }));
+    n.history.forEach(function (h) { days[h.day] = { done: h.fixed, total: h.fixed + h.missed, list: h.list || [] }; });
+    s.history.forEach(function (h) { var d = days[h.day] = days[h.day] || { done: 0, total: 0, list: [] }; d.done += h.done; d.total += h.total; d.list = d.list.concat(h.list || []); });
+    var past = $('history');
+    var opened = Array.from(past.querySelectorAll('details[open]')).map(function (d) { return d.dataset.day; });
+    past.textContent = '';
+    Object.keys(days).filter(function (k) { return days[k].total; }).sort().reverse().slice(0, 30).forEach(function (k) {
+      var d = days[k], box = el('details'); box.dataset.day = k; box.open = opened.indexOf(k) >= 0;
+      box.appendChild(el('summary', k + ' · ' + (d.total - d.done) + ' missed of ' + d.total + ' · ' + pct(d)));
+      (d.list.length ? d.list : [d.total > d.done ? 'Details were not saved for this day.' : 'Nothing missed.']).forEach(function (line) { box.appendChild(el('div', line, 'meta')); });
+      past.appendChild(box);
+    });
   }
   function table(node, head, data) {
     node.textContent = '';

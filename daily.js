@@ -59,7 +59,12 @@
     var s; try { s = JSON.parse(localStorage.getItem(STORE)); } catch (e) {}
     s = s || { day: today(), items: [], history: [] };
     if (s.day !== today()) {
-      if (s.items.length) s.history.unshift(totals(s));
+      if (s.items.length) {
+        var t = totals(s);
+        t.list = s.items.filter(function (i) { return i.status === 'missed'; }).map(function (i) { return where(i) + ': ' + i.type + ' - ' + i.text; });
+        s.history.unshift(t);
+      }
+      s.items.forEach(function (i) { if (i.status === 'missed') i.since = i.since || s.day; });
       s.history = s.history.slice(0, 90);
       // Anything not fixed carries into the new day.
       s.items = s.items.filter(function (i) { return i.status !== 'fixed'; }).map(function (i) { i.status = ''; i.carried = i.carried || s.day; return i; });
@@ -84,7 +89,7 @@
   var $ = function (id) { return document.getElementById(id); };
   function itemBox(i, inRoom) {
     var box = el('div', null, (inRoom ? 'finding' : 'item') + (urgent(i) ? ' urgent' : '') + (i.status === 'fixed' ? ' fixed' : ''));
-    box.appendChild(el('div', (inRoom ? '' : where(i) + ' · ') + i.type + (i.carried ? ' · carried from ' + i.carried : ''), 'meta'));
+    box.appendChild(el('div', (inRoom ? '' : where(i) + ' · ') + i.type + (i.since ? ' · not done since ' + i.since.slice(5).replace('-', '/') : i.carried ? ' · carried from ' + i.carried : ''), 'meta'));
     box.appendChild(el('div', i.text));
     var bar = el('div', null, 'bar');
     [['fixed', 'Done'], ['missed', 'Not done'], ['remove', 'Remove']].forEach(function (a) {
@@ -129,7 +134,7 @@
       missed.map(function (i) { return '- ' + where(i) + ' - ' + i.type + ' - ' + i.text + (i.who ? ' [' + i.who + ']' : ''); })).join('\n');
   }
   function copy(out) { navigator.clipboard.writeText(out).then(function () { alert('Summary copied.'); }, function () { prompt('Copy this:', out); }); }
-  function summary() { return [noteSummary(), window.roomSummary ? window.roomSummary() : ''].filter(Boolean); }
+  function summary() { return [noteSummary(), window.roomSummary ? window.roomSummary() : '', window.waitingText || ''].filter(Boolean); }
   $('copy').onclick = function () { copy(summary().join('\n\n') || 'Nothing listed yet.'); };
   // Opens the phone's mail app with the follow-up filled in; you choose who gets it and press send.
   function email() {
