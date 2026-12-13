@@ -47,15 +47,15 @@
     }).finally(function () { loading = null; });
     return loading;
   }
-  // Nurses from other units are typed in once and kept on this device.
+  // Nurses floating in from other units are typed in once and kept on this device.
   var OTHERS = 'daily_others_v1' + (window.DEMO || '');
   function others() { try { return JSON.parse(localStorage.getItem(OTHERS)) || []; } catch (e) { return []; } }
   function unitOf(name) { var p = others().filter(function (x) { return x.name === name; })[0]; return p ? p.job : ''; }
   function addOther() {
     var name = (prompt('Name (Last, First)') || '').trim();
     if (!name) return '';
-    var unit = (prompt('Their unit, like 4B, ED or Float') || '').trim();
-    var list = others().filter(function (x) { return x.name !== name; }).concat({ name: name, job: unit || 'other unit' });
+    var unit = (prompt('Home unit they floated from, like 4B or ED') || '').trim();
+    var list = others().filter(function (x) { return x.name !== name; }).concat({ name: name, job: unit ? 'float from ' + unit : 'float' });
     try { localStorage.setItem(OTHERS, JSON.stringify(list)); } catch (e) {}
     return name;
   }
@@ -72,7 +72,7 @@
     }
     list.forEach(function (p) { if (top.indexOf(p.name) < 0) sel.appendChild(opt(p)); });
     if (value && !list.some(function (p) { return p.name === value; }) && top.indexOf(value) < 0) sel.appendChild(new Option(value, value));
-    var more = new Option('Other nurse / other unit…', '__other'); sel.appendChild(more);
+    var more = new Option('Float nurse / CA not listed…', '__other'); sel.appendChild(more);
     sel.value = value || '';
     var prev = sel.value;
     sel.onchange = function () {

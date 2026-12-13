@@ -46,7 +46,7 @@
   rooms[1].pains = [dose('p2', 'iv', 130, 22)];
   rooms[4].pains = [dose('p3', 'po', 300, 95)];
   rooms[7].pains = [dose('p4', 'iv', 10, 0)];
-  localStorage.setItem('daily_others_v1_demo', JSON.stringify([{ name: 'Sample, Nurse H', job: '4B' }, { name: 'Sample, Nurse J', job: 'Float' }]));
+  localStorage.setItem('daily_others_v1_demo', JSON.stringify([{ name: 'Sample, Nurse H', job: 'float from 4B' }, { name: 'Sample, Nurse J', job: 'float from ED' }]));
   rooms[0].pains[0].by = S + 'Nurse H'; rooms[1].pains[0].by = S + 'Nurse B'; rooms[4].pains[0].by = S + 'Nurse J'; rooms[7].pains[0].by = S + 'Nurse E';
   // Two weeks of made-up past days; each one opens to show what was missed.
   var carried = ['3C 04-02: SI: Re-assessments', '3C 08-01: MOLST / code status correct', '3C 08-01: Daily weight done', '3C 10: Foley - Foley placed, no order'];
