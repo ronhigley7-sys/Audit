@@ -106,12 +106,31 @@
         };
         line.appendChild(undo); box.appendChild(line);
       });
+      var waiting = (info.people || []).filter(function (n) { return !(sent()[info.key] || []).some(function (x) { return x.name === n; }); });
+      if (waiting.length) {
+        var all = el('button', 'Add ' + waiting.length + ' to coaching');
+        all.onclick = function () {
+          all.disabled = true;
+          waiting.reduce(function (p, n) { return p.then(function () { return send(n); }); }, Promise.resolve()).then(draw)
+            .catch(function (e) { alert('Not all were saved: ' + e.message); draw(); });
+        };
+        box.appendChild(all);
+        return;
+      }
       var add = el('button', (sent()[info.key] || []).length ? 'Add another person' : 'Add to coaching');
       add.onclick = function () {
         add.disabled = true; add.textContent = 'Loading staff…';
         roster().then(pick).catch(function (e) { alert(e.message); draw(); });
       };
       box.appendChild(add);
+    }
+    function send(name) {
+      var id = 'daily-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+      var done = function () { var s = sent(); (s[info.key] = s[info.key] || []).push({ id: id, name: name }); keep(s); };
+      if (window.DEMO) { done(); return Promise.resolve(); }
+      return signIn().then(function () { return fetch(API + 'audit_findings', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        body: JSON.stringify({ id: id, audit_type: info.type, finding_date: today(), status: 'open', unit: info.unit || null, staff_names: [name], tags: [info.tag] }) }); })
+        .then(ok).then(done);
     }
     function pick(list) {
       box.lastChild.remove();
@@ -120,13 +139,8 @@
         var name = sel.value;
         if (!name) return alert('Pick a staff member.');
         if ((sent()[info.key] || []).some(function (x) { return x.name === name; })) return draw();
-        var id = 'daily-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
-        var done = function () { var s = sent(); (s[info.key] = s[info.key] || []).push({ id: id, name: name }); keep(s); draw(); };
-        if (window.DEMO) return done();
         save.disabled = true;
-        signIn().then(function () { return fetch(API + 'audit_findings', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-          body: JSON.stringify({ id: id, audit_type: info.type, finding_date: today(), status: 'open', unit: info.unit || null, staff_names: [name], tags: [info.tag] }) }); })
-          .then(ok).then(done).catch(function (e) { save.disabled = false; alert('Not saved: ' + e.message); });
+        send(name).then(draw).catch(function (e) { save.disabled = false; alert('Not saved: ' + e.message); });
       };
       row.appendChild(sel); row.appendChild(save); box.appendChild(row);
     }

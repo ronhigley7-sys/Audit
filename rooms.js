@@ -89,6 +89,8 @@
   // A pain miss belongs to whoever gave the med, not to the nurse assigned to the room.
   function labelWho(r, c) {
     var d = (r.pains || []).filter(function (z) { return 'pain_' + z.id === c[2]; })[0];
+    var cas = who(r, c[2]);
+    if (cas.length) return c[0] + ' - CA: ' + cas.join('; ');
     if (!d || !d.by) return withWhy(r, c[2], c[0]);
     var unit = window.staff.unitOf(d.by);
     return c[0] + ' - given by ' + d.by + (unit ? ' (' + unit + ')' : '');
@@ -154,6 +156,24 @@
   function change(id, fn) { var s = load(); s.rooms.forEach(function (r) { if (r.id === id) fn(r); }); save(s); render(); }
   function name(r) { return r.unit + ' ' + r.room; }
 
+  // Weights and specimens can have more than one CA accountable.
+  function who(r, k) { return (r.acct || {})[k] || []; }
+  function accountable(box, r, k) {
+    var have = who(r, k);
+    function set(list) { change(r.id, function (x) { (x.acct = x.acct || {})[k] = list; }); }
+    box.appendChild(el('div', 'CAs accountable (add all that apply)', 'meta'));
+    var bar = el('div', null, 'bar');
+    have.forEach(function (n) {
+      var b = el('button', n + ' ✕'); b.onclick = function () { set(have.filter(function (z) { return z !== n; })); };
+      bar.appendChild(b);
+    });
+    var cas = window.staff.list().filter(function (p) { return /^(CA|CNA|PCT)/i.test(p.job) && have.indexOf(p.name) < 0; });
+    var mine = team(r).filter(function (n) { return cas.some(function (p) { return p.name === n; }); });
+    var sel = window.staff.select('Add CA…', '', cas, mine, function (v) { if (v && have.indexOf(v) < 0) set(have.concat(v)); });
+    var box2 = el('div', null, 'bar who'); box2.appendChild(sel);
+    if (have.length) box.appendChild(bar);
+    box.appendChild(box2);
+  }
   function mark(box, r, group, key, label, allowNA) {
     var row = el('div', null, 'check'); row.appendChild(el('span', label));
     var opts = [['y', 'Yes'], ['n', 'No']]; if (allowNA) opts.push(['na', 'N/A']);
@@ -163,6 +183,7 @@
         x[group][key] = x[group][key] === o[0] ? '' : o[0];
         if (group === 'once') (x.onceOn = x.onceOn || {})[key] = day(new Date());
         if (key === 'molst' && x.once.molst !== 'n') x.molstWhy = [];
+        if (key === 'weight' && x.daily.weight !== 'n' && x.daily.weight && x.acct) delete x.acct.weight;
       }); };
       row.appendChild(b);
     });
@@ -182,7 +203,8 @@
       done.onclick = function () { change(r.id, function (x) { x.once.molst = 'y'; (x.onceOn = x.onceOn || {}).molst = day(new Date()); x.molstWhy = []; }); };
       var bar3 = el('div', null, 'bar'); bar3.appendChild(done); box.appendChild(bar3);
     }
-    if (r[group][key] === 'n') box.appendChild(window.coaching.control({ first: team(r), key: r.id + '|' + key + '|' + (group === 'daily' ? day(new Date()) : 'once'), unit: r.unit, tag: (/^foley_/.test(key) ? 'Foley: ' : /^line_/.test(key) ? LINES[key.split('_')[1]][0] + ': ' : '') + withWhy(r, key, label), type: /^si_/.test(key) ? 'behavioral' : /^sit_/.test(key) ? 'sitter' : 'chart' }));
+    if (key === 'weight' && r.daily.weight === 'n') accountable(box, r, 'weight');
+    if (r[group][key] === 'n') box.appendChild(window.coaching.control({ people: key === 'weight' ? who(r, 'weight') : null, first: team(r), key: r.id + '|' + key + '|' + (group === 'daily' ? day(new Date()) : 'once'), unit: r.unit, tag: key === 'weight' ? 'Daily weight not done' : (/^foley_/.test(key) ? 'Foley: ' : /^line_/.test(key) ? LINES[key.split('_')[1]][0] + ': ' : '') + withWhy(r, key, label), type: /^si_/.test(key) ? 'behavioral' : /^sit_/.test(key) ? 'sitter' : 'chart' }));
   }
 
   function pains(box, r, now) {
@@ -235,7 +257,8 @@
         row.appendChild(no);
       }
       row.appendChild(rm); box.appendChild(row);
-      if (x.missed) box.appendChild(window.coaching.control({ first: team(r), key: r.id + '|spec|' + x.id, unit: r.unit, tag: x.what + ' specimen not collected', type: 'chart' }));
+      if (x.missed) accountable(box, r, 'spec_' + x.id);
+      if (x.missed) box.appendChild(window.coaching.control({ people: who(r, 'spec_' + x.id), first: team(r), key: r.id + '|spec|' + x.id, unit: r.unit, tag: x.what + ' specimen not collected', type: 'chart' }));
     });
     var bar = el('div', null, 'bar'), what = el('select'), when = el('input'), add = el('button', 'Add specimen');
     what.setAttribute('aria-label', 'Specimen type'); SPECIMENS.forEach(function (n) { what.appendChild(new Option(n, n)); });
