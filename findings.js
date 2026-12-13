@@ -47,11 +47,24 @@
     }).finally(function () { loading = null; });
     return loading;
   }
+  // Nurses from other units are typed in once and kept on this device.
+  var OTHERS = 'daily_others_v1' + (window.DEMO || '');
+  function others() { try { return JSON.parse(localStorage.getItem(OTHERS)) || []; } catch (e) { return []; } }
+  function unitOf(name) { var p = others().filter(function (x) { return x.name === name; })[0]; return p ? p.job : ''; }
+  function addOther() {
+    var name = (prompt('Name (Last, First)') || '').trim();
+    if (!name) return '';
+    var unit = (prompt('Their unit, like 4B, ED or Float') || '').trim();
+    var list = others().filter(function (x) { return x.name !== name; }).concat({ name: name, job: unit || 'other unit' });
+    try { localStorage.setItem(OTHERS, JSON.stringify(list)); } catch (e) {}
+    return name;
+  }
   // A staff dropdown. "first" names are offered at the top; nothing is chosen unless "value" says so.
   function select(label, value, list, first, onchange) {
     var sel = el('select'); sel.setAttribute('aria-label', label);
     sel.appendChild(new Option(label, ''));
     var top = (first || []).filter(Boolean);
+    list = list.concat(others().filter(function (o) { return !list.some(function (p) { return p.name === o.name; }); }));
     function opt(p) { return new Option(p.job ? p.name + ' (' + p.job + ')' : p.name, p.name); }
     if (top.length) {
       var g = el('optgroup'); g.label = 'Assigned to this room';
@@ -59,11 +72,22 @@
     }
     list.forEach(function (p) { if (top.indexOf(p.name) < 0) sel.appendChild(opt(p)); });
     if (value && !list.some(function (p) { return p.name === value; }) && top.indexOf(value) < 0) sel.appendChild(new Option(value, value));
+    var more = new Option('Other nurse / other unit…', '__other'); sel.appendChild(more);
     sel.value = value || '';
-    if (onchange) sel.onchange = function () { onchange(sel.value); };
+    var prev = sel.value;
+    sel.onchange = function () {
+      if (sel.value === '__other') {
+        var name = addOther();
+        if (!name) { sel.value = prev; return; }  // cancelled: keep what was there
+        if (!Array.from(sel.options).some(function (o) { return o.value === name; })) sel.insertBefore(new Option(name + ' (' + unitOf(name) + ')', name), more);
+        sel.value = name;
+      }
+      prev = sel.value;
+      if (onchange) onchange(sel.value);
+    };
     return sel;
   }
-  window.staff = { list: cached, load: roster, select: select };
+  window.staff = { list: cached, load: roster, select: select, unitOf: unitOf };
 
   function control(info) {
     var box = el('div', null, 'coach');

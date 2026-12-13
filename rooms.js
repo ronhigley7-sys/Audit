@@ -76,7 +76,14 @@
     (r.specimens || []).forEach(function (x) { out.push([x.what + ' specimen collection (ordered ' + nice(x.ordered) + ')', x.collected ? 'y' : x.missed ? 'n' : '', 'spec_' + x.id]); });
     return out.filter(function (c) { return c[1] !== 'na'; });
   }
-  function missedList(r, now) { return checks(r, now).filter(function (c) { return c[1] === 'n'; }).map(function (c) { return name(r) + ': ' + c[0]; }); }
+  // A pain miss belongs to whoever gave the med, not to the nurse assigned to the room.
+  function labelWho(r, c) {
+    var d = (r.pains || []).filter(function (z) { return 'pain_' + z.id === c[2]; })[0];
+    if (!d || !d.by) return c[0];
+    var unit = window.staff.unitOf(d.by);
+    return c[0] + ' - given by ' + d.by + (unit ? ' (' + unit + ')' : '');
+  }
+  function missedList(r, now) { return checks(r, now).filter(function (c) { return c[1] === 'n'; }).map(function (c) { return name(r) + ': ' + labelWho(r, c); }); }
 
   // At the end of a day, remember what was not done. It stays until marked Yes or N/A.
   function carry(r, date, end) {
@@ -158,6 +165,9 @@
       var res = painResult(d, now), due = painDue(d);
       var text = ROUTES[d.route][0] + ' given ' + nice(d.given) + (d.done ? ' · reassessed ' + nice(d.done) + (res === 'y' ? ', on time' : ', LATE') : res === 'n' ? ' · OVERDUE since ' + nice(due) : ' · due ' + nice(due));
       box.appendChild(el('div', text, res === 'y' ? 'good' : res === 'n' ? 'bad' : 'meta'));
+      var giver = el('div', null, 'bar who');
+      var pick = window.staff.select('Nurse who gave it', d.by, window.staff.list().filter(function (p) { return /^(RN|LPN)/i.test(p.job); }), [], function (v) { edit(function (z) { z.by = v; }); });
+      giver.appendChild(pick); box.appendChild(giver);
       var bar = el('div', null, 'bar');
       function edit(fn) { change(r.id, function (y) { (y.pains || []).forEach(function (z) { if (z.id === d.id) fn(z); }); }); }
       if (!d.done) {
@@ -171,7 +181,7 @@
       var rm = el('button', 'Remove');
       rm.onclick = function () { change(r.id, function (y) { y.pains = y.pains.filter(function (z) { return z.id !== d.id; }); }); };
       bar.appendChild(rm); box.appendChild(bar);
-      if (res === 'n') box.appendChild(window.coaching.control({ first: team(r), key: r.id + '|pain|' + d.id, unit: r.unit, tag: 'Pain reassessment not done in time', type: 'pain' }));
+      if (res === 'n') box.appendChild(window.coaching.control({ first: d.by ? [] : team(r), who: d.by, key: r.id + '|pain|' + d.id, unit: r.unit, tag: 'Pain reassessment not done in time', type: 'pain' }));
     });
     var add = el('div', null, 'bar'), route = el('select'), when = el('input'), go = el('button', 'Add pain med');
     route.setAttribute('aria-label', 'Route'); route.appendChild(new Option('PO (60 min)', 'po')); route.appendChild(new Option('IV (30 min)', 'iv'));
@@ -547,7 +557,7 @@
     var s = load(), now = Date.now(), t = totals(s, now);
     if (!t.total) return '';
     return ['Room checks: ' + (t.total - t.done) + ' missed (' + pct(t) + ' compliance)'].concat(s.rooms.map(function (r) {
-      var missed = checks(r, now).filter(function (c) { return c[1] === 'n'; }).map(function (c) { return c[0]; });
+      var missed = checks(r, now).filter(function (c) { return c[1] === 'n'; }).map(function (c) { return labelWho(r, c); });
       return missed.length ? '- ' + name(r) + (teamText(r) ? ' [' + teamText(r) + ']' : '') + ': ' + missed.join('; ') : '';
     }).filter(Boolean)).join('\n');
   };
