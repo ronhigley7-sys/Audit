@@ -1,6 +1,6 @@
 // Room-by-room admission, care plan and behavioral/SI checks. Stays in this browser; no network requests.
 (function () {
-  var STORE = 'daily_rooms_v1', HOURS = 12;
+  var STORE = 'daily_rooms_v1' + (window.DEMO || ''), HOURS = 12;
   var ONCE = [['adm', 'Admission documentation complete'], ['molst', 'MOLST / code status correct']];
   var DAILY = [['interv', 'Care plan has interventions'], ['review', 'Care plan reviewed today']];
   var SI = [['cssr', 'CSSR'], ['order', '1:1 order'], ['log', 'Sitter log'], ['sight', 'Patient in sight, sitter not distracted'], ['belong', 'Belongings secured'],

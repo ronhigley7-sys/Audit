@@ -1,6 +1,6 @@
 // Daily audit checklist. Everything stays in this browser's storage; this file makes no network requests.
 (function () {
-  var STORE = 'daily_audit_v1';
+  var STORE = 'daily_audit_v1' + (typeof window !== 'undefined' && window.DEMO || '');
   var TYPES = [
     ['Code status / MOLST', /molst|full code|code status|\bdnr\b|\bdni\b/i],
     ['Foley', /foley/i],
@@ -131,7 +131,7 @@
       left.map(function (i) { return where(i) + ' - ' + i.type + ' - ' + i.text + (i.status ? '' : ' (not checked)'); }).join('\n');
     navigator.clipboard.writeText(out).then(function () { alert('Summary copied.'); }, function () { prompt('Copy this:', out); });
   };
-  $('clear').onclick = function () { if (confirm('Erase all audit items and history on this device?')) { localStorage.removeItem(STORE); localStorage.removeItem('daily_rooms_v1'); location.reload(); } };
+  $('clear').onclick = function () { if (confirm('Erase all audit items and history on this device?')) { localStorage.removeItem(STORE); localStorage.removeItem('daily_rooms_v1' + (typeof window !== 'undefined' && window.DEMO || '')); location.reload(); } };
   document.addEventListener('visibilitychange', function () { if (!document.hidden) render(); });
   render();
 })();
