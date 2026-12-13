@@ -73,7 +73,7 @@
     var n = function (x) { return s.items.filter(function (i) { return i.status === x; }).length; };
     return { day: s.day, total: s.items.length, fixed: n('fixed'), missed: n('missed') };
   }
-  function pct(t) { return t.total ? Math.round(100 * t.fixed / t.total) + '%' : '–'; }
+  function pct(t) { var n = t.fixed + t.missed; return n ? Math.round(100 * t.fixed / n) + '%' : '–'; }
   function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
   function rows(table, head, data) {
     table.textContent = '';
@@ -120,12 +120,13 @@
     });
     save(s); $('paste').value = ''; render();
   };
+  // Only what was marked "Not done" counts against the score or goes in the follow-up.
   function noteSummary() {
     var s = load(), t = totals(s);
-    if (!t.total) return '';
-    var left = s.items.filter(function (i) { return i.status !== 'fixed'; });
-    return 'Morning audit items: ' + t.fixed + ' of ' + t.total + ' done (' + pct(t) + ')\n' +
-      left.map(function (i) { return '- ' + where(i) + ' - ' + i.type + ' - ' + i.text + (i.who ? ' [' + i.who + ']' : '') + (i.status ? '' : ' (not checked)'); }).join('\n');
+    if (!t.fixed && !t.missed) return '';
+    var missed = s.items.filter(function (i) { return i.status === 'missed'; });
+    return ['Morning audit items: ' + t.missed + ' not done (' + pct(t) + ' compliance)'].concat(
+      missed.map(function (i) { return '- ' + where(i) + ' - ' + i.type + ' - ' + i.text + (i.who ? ' [' + i.who + ']' : ''); })).join('\n');
   }
   function copy(out) { navigator.clipboard.writeText(out).then(function () { alert('Summary copied.'); }, function () { prompt('Copy this:', out); }); }
   function summary() { return [noteSummary(), window.roomSummary ? window.roomSummary() : ''].filter(Boolean); }

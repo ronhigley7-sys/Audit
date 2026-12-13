@@ -40,12 +40,12 @@
     DAILY.forEach(function (c) { out.push([c[1], r.daily[c[0]]]); });
     if (r.si) SI.forEach(function (c) { out.push(['SI: ' + c[1], r.daily['si_' + c[0]]]); });
     if (hasSitter(r)) SIT.forEach(function (c) { out.push(['Sitter: ' + c[1], r.daily['sit_' + c[0]]]); });
-    (r.specimens || []).forEach(function (x) { out.push([x.what + ' specimen collected (ordered ' + nice(x.ordered) + ')', x.collected ? 'y' : 'n']); });
+    (r.specimens || []).forEach(function (x) { out.push([x.what + ' specimen collection (ordered ' + nice(x.ordered) + ')', x.collected ? 'y' : x.missed ? 'n' : '']); });
     return out.filter(function (c) { return c[1] !== 'na'; });
   }
   function tally(list, now) {
     var t = { done: 0, total: 0 };
-    list.forEach(function (r) { checks(r, now).forEach(function (c) { t.total++; if (c[1] === 'y') t.done++; }); });
+    list.forEach(function (r) { checks(r, now).forEach(function (c) { if (c[1] === 'y') { t.total++; t.done++; } else if (c[1] === 'n') t.total++; }); });
     return t;
   }
   function totals(s, now) { var t = tally(s.rooms, now); return { done: t.done + s.gone.done, total: t.total + s.gone.total }; }
@@ -85,11 +85,17 @@
       var row = el('div', null, 'check');
       row.appendChild(el('span', x.what + ' · ordered ' + nice(x.ordered) + (x.collected ? ' · collected ' + nice(x.collected) : ' · NOT collected, ' + Math.max(0, Math.floor((now - x.ordered) / 3600000)) + ' h'), x.collected ? 'good' : 'bad'));
       var got = el('button', x.collected ? 'Undo' : 'Collected');
-      got.onclick = function () { change(r.id, function (y) { y.specimens.forEach(function (z) { if (z.id === x.id) z.collected = z.collected ? 0 : Date.now(); }); }); };
+      got.onclick = function () { change(r.id, function (y) { y.specimens.forEach(function (z) { if (z.id === x.id) z.collected = z.collected ? 0 : Date.now(); z.missed = false; }); }); };
       var rm = el('button', 'Remove');
       rm.onclick = function () { change(r.id, function (y) { y.specimens = y.specimens.filter(function (z) { return z.id !== x.id; }); }); };
-      row.appendChild(got); row.appendChild(rm); box.appendChild(row);
-      if (!x.collected) box.appendChild(window.coaching.control({ first: team(r), key: r.id + '|spec|' + x.id, unit: r.unit, tag: x.what + ' specimen not collected', type: 'chart' }));
+      row.appendChild(got);
+      if (!x.collected) {
+        var no = el('button', 'Not done', x.missed ? 'on' : ''); no.dataset.s = 'n';
+        no.onclick = function () { change(r.id, function (y) { y.specimens.forEach(function (z) { if (z.id === x.id) z.missed = !z.missed; }); }); };
+        row.appendChild(no);
+      }
+      row.appendChild(rm); box.appendChild(row);
+      if (x.missed) box.appendChild(window.coaching.control({ first: team(r), key: r.id + '|spec|' + x.id, unit: r.unit, tag: x.what + ' specimen not collected', type: 'chart' }));
     });
     var bar = el('div', null, 'bar'), what = el('select'), when = el('input'), add = el('button', 'Add specimen');
     what.setAttribute('aria-label', 'Specimen type'); SPECIMENS.forEach(function (n) { what.appendChild(new Option(n, n)); });
@@ -114,7 +120,7 @@
     box.appendChild(bar);
   }
   function card(r, now) {
-    var p = plan(r, now), list = checks(r, now), left = list.filter(function (c) { return c[1] !== 'y'; }).length;
+    var p = plan(r, now), list = checks(r, now), left = list.filter(function (c) { return c[1] === 'n'; }).length;
     var box = el('div', null, 'item' + (p === 'overdue' || r.si ? ' urgent' : ''));
     var head = el('div'); head.appendChild(el('strong', name(r))); head.appendChild(el('span', (r.si ? ' · SI / Behavioral' : '') + (r.arrived ? ' · hit floor ' + nice(r.arrived) : ' · already on unit'), 'meta')); box.appendChild(head);
     assigned(box, r);
@@ -140,7 +146,7 @@
     specimens(box, r, now);
     if (r.si) { box.appendChild(el('h3', 'Behavioral / SI audit (today)')); SI.forEach(function (c) { mark(box, r, 'daily', 'si_' + c[0], c[1], c[2]); }); }
     if (hasSitter(r)) { box.appendChild(el('h3', 'Sitter audit (today)')); SIT.forEach(function (c) { mark(box, r, 'daily', 'sit_' + c[0], c[1], c[2]); }); }
-    box.appendChild(el('div', left ? left + ' room checks still open or No' : 'All room checks complete', left ? 'meta' : 'good'));
+    box.appendChild(el('div', left ? left + ' room checks missed' : 'No misses marked', left ? 'bad' : 'meta'));
     var foot = el('div', null, 'bar');
     var si = el('button', r.si ? 'Stop SI audit' : 'Add SI audit'); si.onclick = function () { change(r.id, function (x) { x.si = !x.si; }); };
     var out = el('button', 'Discharged / transferred');
@@ -179,10 +185,11 @@
 
     // One score across morning findings and room checks.
     var t = totals(s, now);
-    t = { done: t.done + n.items.filter(function (i) { return i.status === 'fixed'; }).length, total: t.total + n.items.length };
+    var marked = function (x) { return n.items.filter(function (i) { return i.status === x; }).length; };
+    t = { done: t.done + marked('fixed'), total: t.total + marked('fixed') + marked('missed') };
     $('score').textContent = pct(t);
     var overdue = s.rooms.filter(function (r) { return plan(r, now) === 'overdue'; }).length;
-    $('counts').textContent = t.done + ' of ' + t.total + ' done · ' + s.rooms.length + ' rooms · ' + overdue + ' care plans overdue';
+    $('counts').textContent = (t.total - t.done) + ' missed of ' + t.total + ' checked · ' + s.rooms.length + ' rooms · ' + overdue + ' care plans overdue';
 
     var cards = s.rooms.map(function (r) {
       var key = r.unit + ' ' + norm(r.room), mine = byBed[key] || [];
@@ -211,14 +218,14 @@
 
     var by = {};
     var count = function (k, ok) { var r = by[k] = by[k] || { done: 0, total: 0 }; r.total++; if (ok) r.done++; };
-    n.items.forEach(function (i) { count(i.type, i.status === 'fixed'); });
-    s.rooms.forEach(function (r) { checks(r, now).forEach(function (c) { count(c[0].replace(/ \(ordered .*\)$/, ''), c[1] === 'y'); }); });
-    table($('types'), ['Audit', 'Done', 'Score'], Object.keys(by).sort().map(function (k) { return [k, by[k].done + ' of ' + by[k].total, pct(by[k])]; }));
+    n.items.forEach(function (i) { if (i.status === 'fixed' || i.status === 'missed') count(i.type, i.status === 'fixed'); });
+    s.rooms.forEach(function (r) { checks(r, now).forEach(function (c) { if (c[1] === 'y' || c[1] === 'n') count(c[0].replace(/ \(ordered .*\)$/, ''), c[1] === 'y'); }); });
+    table($('types'), ['Audit', 'Missed', 'Score'], Object.keys(by).sort(function (a, b) { return (by[b].total - by[b].done) - (by[a].total - by[a].done) || a.localeCompare(b); }).map(function (k) { return [k, (by[k].total - by[k].done) + ' of ' + by[k].total, pct(by[k])]; }));
 
     var days = {};
-    n.history.forEach(function (h) { days[h.day] = { done: h.fixed, total: h.total }; });
+    n.history.forEach(function (h) { days[h.day] = { done: h.fixed, total: h.fixed + h.missed }; });
     s.history.forEach(function (h) { var d = days[h.day] = days[h.day] || { done: 0, total: 0 }; d.done += h.done; d.total += h.total; });
-    table($('history'), ['Day', 'Done', 'Score'], Object.keys(days).sort().reverse().slice(0, 30).map(function (k) { return [k, days[k].done + ' of ' + days[k].total, pct(days[k])]; }));
+    table($('history'), ['Day', 'Missed', 'Score'], Object.keys(days).filter(function (k) { return days[k].total; }).sort().reverse().slice(0, 30).map(function (k) { return [k, (days[k].total - days[k].done) + ' of ' + days[k].total, pct(days[k])]; }));
   }
   function table(node, head, data) {
     node.textContent = '';
@@ -259,11 +266,11 @@
   $('addHere').onclick = function () { add(false); };
   window.roomSummary = function () {
     var s = load(), now = Date.now(), t = totals(s, now);
-    if (!t.total && !s.rooms.length) return '';
-    return 'Room checks: ' + t.done + ' of ' + t.total + ' done (' + pct(t) + ')\n' + s.rooms.map(function (r) {
-      var open = checks(r, now).filter(function (c) { return c[1] !== 'y'; }).map(function (c) { return c[0] + (c[1] === 'n' ? '' : ' (not checked)'); });
-      return open.length ? '- ' + name(r) + (team(r).length ? ' [' + team(r).join(', ') + ']' : '') + ': ' + open.join('; ') : '';
-    }).filter(Boolean).join('\n');
+    if (!t.total) return '';
+    return ['Room checks: ' + (t.total - t.done) + ' missed (' + pct(t) + ' compliance)'].concat(s.rooms.map(function (r) {
+      var missed = checks(r, now).filter(function (c) { return c[1] === 'n'; }).map(function (c) { return c[0]; });
+      return missed.length ? '- ' + name(r) + (team(r).length ? ' [' + team(r).join(', ') + ']' : '') + ': ' + missed.join('; ') : '';
+    }).filter(Boolean)).join('\n');
   };
   function staffButton() {
     $('staffBtn').textContent = window.staff.list().length ? 'Refresh staff names' : 'Load staff names';
