@@ -99,7 +99,11 @@
       bar.appendChild(b);
     });
     box.appendChild(bar);
-    if (i.status === 'missed') box.appendChild(window.coaching.control({ key: 'note|' + i.id, unit: i.unit, tag: i.type === 'Other' ? 'Documentation' : i.type, type: /^Pain/.test(i.type) ? 'pain' : 'chart' }));
+    var people = window.staff.list();
+    if (people.length) box.appendChild(window.staff.select('Staff member', i.who, people, [], function (v) {
+      var cur = load(); cur.items.forEach(function (x) { if (x.id === i.id) x.who = v; }); save(cur); render();
+    }));
+    if (i.status === 'missed') box.appendChild(window.coaching.control({ key: 'note|' + i.id, who: i.who, unit: i.unit, tag: i.type === 'Other' ? 'Documentation' : i.type, type: /^Pain/.test(i.type) ? 'pain' : 'chart' }));
     return box;
   }
   window.notes = { load: load, box: itemBox, urgent: urgent };
@@ -121,7 +125,7 @@
     if (!t.total) return '';
     var left = s.items.filter(function (i) { return i.status !== 'fixed'; });
     return 'Morning audit items: ' + t.fixed + ' of ' + t.total + ' done (' + pct(t) + ')\n' +
-      left.map(function (i) { return '- ' + where(i) + ' - ' + i.type + ' - ' + i.text + (i.status ? '' : ' (not checked)'); }).join('\n');
+      left.map(function (i) { return '- ' + where(i) + ' - ' + i.type + ' - ' + i.text + (i.who ? ' [' + i.who + ']' : '') + (i.status ? '' : ' (not checked)'); }).join('\n');
   }
   function copy(out) { navigator.clipboard.writeText(out).then(function () { alert('Summary copied.'); }, function () { prompt('Copy this:', out); }); }
   function summary() { return [noteSummary(), window.roomSummary ? window.roomSummary() : ''].filter(Boolean); }

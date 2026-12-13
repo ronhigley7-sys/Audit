@@ -70,7 +70,7 @@
       row.appendChild(b);
     });
     box.appendChild(row);
-    if (r[group][key] === 'n') box.appendChild(window.coaching.control({ key: r.id + '|' + key + '|' + (group === 'daily' ? day(new Date()) : 'once'), unit: r.unit, tag: label, type: /^si_/.test(key) ? 'behavioral' : 'chart' }));
+    if (r[group][key] === 'n') box.appendChild(window.coaching.control({ first: team(r), key: r.id + '|' + key + '|' + (group === 'daily' ? day(new Date()) : 'once'), unit: r.unit, tag: label, type: /^si_/.test(key) ? 'behavioral' : 'chart' }));
   }
 
   function specimens(box, r, now) {
@@ -83,7 +83,7 @@
       var rm = el('button', 'Remove');
       rm.onclick = function () { change(r.id, function (y) { y.specimens = y.specimens.filter(function (z) { return z.id !== x.id; }); }); };
       row.appendChild(got); row.appendChild(rm); box.appendChild(row);
-      if (!x.collected) box.appendChild(window.coaching.control({ key: r.id + '|spec|' + x.id, unit: r.unit, tag: x.what + ' specimen not collected', type: 'chart' }));
+      if (!x.collected) box.appendChild(window.coaching.control({ first: team(r), key: r.id + '|spec|' + x.id, unit: r.unit, tag: x.what + ' specimen not collected', type: 'chart' }));
     });
     var bar = el('div', null, 'bar'), what = el('select'), when = el('input'), add = el('button', 'Add specimen');
     what.setAttribute('aria-label', 'Specimen type'); SPECIMENS.forEach(function (n) { what.appendChild(new Option(n, n)); });
@@ -95,16 +95,29 @@
     bar.appendChild(what); bar.appendChild(el('span', 'ordered', 'meta')); bar.appendChild(when); bar.appendChild(add); box.appendChild(bar);
   }
 
+  function team(r) { return [r.daily.nurse, r.daily.ca].filter(Boolean); }
+  // Who has this room today (clears at midnight with the other daily checks).
+  function assigned(box, r) {
+    var people = window.staff.list();
+    if (!people.length) return;
+    var bar = el('div', null, 'bar who');
+    [['nurse', 'Nurse', /^(RN|LPN)/i], ['ca', 'CA', /^(CA|CNA|PCT)/i]].forEach(function (c) {
+      var fit = people.filter(function (p) { return c[2].test(p.job); });
+      bar.appendChild(window.staff.select(c[1], r.daily[c[0]], fit.length ? fit : people, [], function (v) { change(r.id, function (x) { x.daily[c[0]] = v; }); }));
+    });
+    box.appendChild(bar);
+  }
   function card(r, now) {
     var p = plan(r, now), list = checks(r, now), left = list.filter(function (c) { return c[1] !== 'y'; }).length;
     var box = el('div', null, 'item' + (p === 'overdue' || r.si ? ' urgent' : ''));
     var head = el('div'); head.appendChild(el('strong', name(r))); head.appendChild(el('span', (r.si ? ' · SI / Behavioral' : '') + (r.arrived ? ' · hit floor ' + nice(r.arrived) : ' · already on unit'), 'meta')); box.appendChild(head);
+    assigned(box, r);
     if (p !== 'none') {
       var due = r.arrived + HOURS * 3600000;
       var text = { ontime: 'Care plan started on time (' + nice(r.started) + ')', late: 'Care plan started LATE (' + nice(r.started) + ', due ' + nice(due) + ')',
         overdue: 'Care plan OVERDUE since ' + nice(due), pending: 'Care plan due ' + nice(due) + ' (' + Math.ceil((due - now) / 3600000) + ' h left)' }[p];
       box.appendChild(el('div', text, p === 'ontime' ? 'good' : p === 'pending' ? 'meta' : 'bad'));
-      if (p === 'late' || p === 'overdue') box.appendChild(window.coaching.control({ key: r.id + '|careplan', unit: r.unit, tag: 'Care plan not started within ' + HOURS + ' hours', type: 'chart' }));
+      if (p === 'late' || p === 'overdue') box.appendChild(window.coaching.control({ first: team(r), key: r.id + '|careplan', unit: r.unit, tag: 'Care plan not started within ' + HOURS + ' hours', type: 'chart' }));
       var bar = el('div', null, 'bar');
       if (!r.started) {
         var when = el('input'); when.type = 'datetime-local'; when.value = local(new Date(now)); when.setAttribute('aria-label', 'Care plan start time');
@@ -241,11 +254,27 @@
     if (!t.total && !s.rooms.length) return '';
     return 'Room checks: ' + t.done + ' of ' + t.total + ' done (' + pct(t) + ')\n' + s.rooms.map(function (r) {
       var open = checks(r, now).filter(function (c) { return c[1] !== 'y'; }).map(function (c) { return c[0] + (c[1] === 'n' ? '' : ' (not checked)'); });
-      return open.length ? '- ' + name(r) + ': ' + open.join('; ') : '';
+      return open.length ? '- ' + name(r) + (team(r).length ? ' [' + team(r).join(', ') + ']' : '') + ': ' + open.join('; ') : '';
     }).filter(Boolean).join('\n');
   };
+  function staffButton() {
+    $('staffBtn').textContent = window.staff.list().length ? 'Refresh staff names' : 'Load staff names';
+    $('staffBtn').hidden = !!window.DEMO;
+  }
+  function loadStaff(fresh) {
+    $('staffBtn').textContent = 'Loading staff…';
+    window.staff.load(fresh).then(function () {
+      try { localStorage.removeItem('daily_want_staff'); } catch (e) {}
+      staffButton(); render();
+    }).catch(function (e) { staffButton(); alert('Staff names did not load: ' + e.message); });
+  }
+  // Signing in reloads the page, so remember that the names were asked for.
+  $('staffBtn').onclick = function () { try { localStorage.setItem('daily_want_staff', '1'); } catch (e) {} loadStaff(true); };
   window.renderAll = render;
   document.addEventListener('visibilitychange', function () { if (!document.hidden) render(); });
   setInterval(function () { if (!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) render(); }, 60000);
   render();
+  staffButton();
+  var wanted; try { wanted = localStorage.getItem('daily_want_staff') || (!window.staff.list().length && localStorage.getItem('ron_cc_session')); } catch (e) {}
+  if (wanted && !window.DEMO) loadStaff(true);
 })();

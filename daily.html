@@ -27,13 +27,14 @@ small{opacity:.7}
 .good{color:#1f8a4c;font-size:14px;font-weight:600}.bad{color:#d63b3b;font-size:14px;font-weight:700}h3{font-size:14px;margin:12px 0 4px}[hidden]{display:none}
 .beds{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.beds button{padding:10px 2px}.beds .added{background:#1f8a4c;color:#fff}
 .finding{border-top:1px solid #8884;padding:8px 0}.finding.urgent{border-left:4px solid #d63b3b;padding-left:8px}.finding.fixed{opacity:.55}
+.who select,.finding select,.item>select{max-width:100%;flex:1;min-width:0}
 </style>
 </head>
 <body>
 <h1>Daily Audit Check</h1>
 <div><span class="score" id="score">–</span> <span id="counts" class="meta"></span></div>
 <textarea id="paste" placeholder="Paste your morning audit note here"></textarea>
-<div class="bar"><button id="add">Add to today</button></div>
+<div class="bar"><button id="add">Add to today</button><button id="staffBtn">Load staff names</button></div>
 <div class="bar"><select id="unit" aria-label="Unit"><option>3B</option><option>3C</option></select><span class="meta">Tap a bed to add room checks. Green = already listed.</span></div>
 <div id="beds" class="beds"></div>
 <div id="newbed" class="item" hidden>
@@ -49,10 +50,10 @@ small{opacity:.7}
 <h2>Past days</h2><table id="history"></table>
 <small>SI and 1:1 checks still happen in real time on the unit; this is your audit record.</small>
 <div class="bar"><button id="clear">Erase everything on this device</button></div>
-<small>Saved in this browser. Only "Add to coaching" sends anything: staff name, audit item, unit and date to your Command Center. Score = morning items and room checks done out of all listed that day.</small>
+<small>Saved in this browser. Staff names are copied from Command Center to this phone. Only "Add to coaching" sends anything: staff name, audit item, unit and date to your Command Center. Score = morning items and room checks done out of all listed that day.</small>
 <script src="demo.js"></script>
-<script src="findings.js"></script>
-<script src="daily.js?v=one"></script>
-<script src="rooms.js?v=one"></script>
+<script src="findings.js?v=staff"></script>
+<script src="daily.js?v=staff"></script>
+<script src="rooms.js?v=staff"></script>
 </body>
 </html>

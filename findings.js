@@ -3,7 +3,7 @@
 (function () {
   var API = 'https://xnsdvdfceflmagfhpycw.supabase.co/rest/v1/';
   var SENT = 'daily_sent_v1' + (window.DEMO || '');
-  var names = null, loading = null;
+  var loading = null;
   function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
   function sent() { try { return JSON.parse(localStorage.getItem(SENT)) || {}; } catch (e) { return {}; } }
   function keep(s) { try { localStorage.setItem(SENT, JSON.stringify(s)); } catch (e) {} }
@@ -20,9 +20,14 @@
   function ok(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r; }
 
   // Same roster Command Center shows: base list + added staff - removed staff.
-  function roster() {
-    if (window.DEMO) return Promise.resolve(['Sample, Nurse A', 'Sample, Nurse B', 'Sample, CA C']);
-    if (names) return Promise.resolve(names);
+  // A copy is kept on this phone so the dropdowns work without loading it again.
+  var CACHE = 'daily_roster_v1';
+  function cached() {
+    if (window.DEMO) return [{ name: 'Sample, Nurse A', job: 'RN' }, { name: 'Sample, Nurse B', job: 'LPN' }, { name: 'Sample, CA C', job: 'CA' }];
+    try { return JSON.parse(localStorage.getItem(CACHE)) || []; } catch (e) { return []; }
+  }
+  function roster(fresh) {
+    if (window.DEMO || (!fresh && cached().length)) return Promise.resolve(cached());
     loading = loading || signIn().then(function () {
       return Promise.all([
         fetch('../CC/index.html').then(ok).then(function (r) { return r.text(); }),
@@ -31,16 +36,34 @@
     }).then(function (res) {
       var block = res[0].match(/const BASE_STAFF = \[([\s\S]*?)\n\];/);
       if (!block) throw new Error('Could not read the Command Center roster');
-      var list = [], m, re = /name:\s*"([^"]+)"/g;
-      while ((m = re.exec(block[1]))) list.push(m[1]);
+      var jobs = {}, m, re = /name:\s*"([^"]+)"\s*,\s*job:\s*"([^"]+)"/g;
+      while ((m = re.exec(block[1]))) jobs[m[1]] = m[2];
       var state = res[1][0] ? JSON.parse(res[1][0].value) : {};
-      (state.customStaff || []).forEach(function (s) { list.push(s.name); });
-      var gone = new Set(state.removedStaff || []);
-      names = Array.from(new Set(list)).filter(function (n) { return n && !gone.has(n); }).sort();
-      return names;
+      (state.customStaff || []).forEach(function (s) { if (s.name) jobs[s.name] = s.job || ''; });
+      (state.removedStaff || []).forEach(function (n) { delete jobs[n]; });
+      var list = Object.keys(jobs).sort().map(function (n) { return { name: n, job: jobs[n] }; });
+      try { localStorage.setItem(CACHE, JSON.stringify(list)); } catch (e) {}
+      return list;
     }).finally(function () { loading = null; });
     return loading;
   }
+  // A staff dropdown. "first" names are offered at the top; nothing is chosen unless "value" says so.
+  function select(label, value, list, first, onchange) {
+    var sel = el('select'); sel.setAttribute('aria-label', label);
+    sel.appendChild(new Option(label, ''));
+    var top = (first || []).filter(Boolean);
+    function opt(p) { return new Option(p.job ? p.name + ' (' + p.job + ')' : p.name, p.name); }
+    if (top.length) {
+      var g = el('optgroup'); g.label = 'Assigned to this room';
+      top.forEach(function (n) { g.appendChild(new Option(n, n)); }); sel.appendChild(g);
+    }
+    list.forEach(function (p) { if (top.indexOf(p.name) < 0) sel.appendChild(opt(p)); });
+    if (value && !list.some(function (p) { return p.name === value; }) && top.indexOf(value) < 0) sel.appendChild(new Option(value, value));
+    sel.value = value || '';
+    if (onchange) sel.onchange = function () { onchange(sel.value); };
+    return sel;
+  }
+  window.staff = { list: cached, load: roster, select: select };
 
   function control(info) {
     var box = el('div', null, 'coach');
@@ -68,10 +91,7 @@
     }
     function pick(list) {
       box.lastChild.remove();
-      var row = el('div', null, 'bar'), sel = el('select'), save = el('button', 'Save');
-      sel.setAttribute('aria-label', 'Staff member');
-      sel.appendChild(new Option('Who?', ''));
-      list.forEach(function (n) { sel.appendChild(new Option(n, n)); });
+      var row = el('div', null, 'bar'), sel = select('Who?', info.who, list, info.first), save = el('button', 'Save');
       save.onclick = function () {
         var name = sel.value;
         if (!name) return alert('Pick a staff member.');
@@ -80,8 +100,8 @@
         var done = function () { var s = sent(); (s[info.key] = s[info.key] || []).push({ id: id, name: name }); keep(s); draw(); };
         if (window.DEMO) return done();
         save.disabled = true;
-        fetch(API + 'audit_findings', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-          body: JSON.stringify({ id: id, audit_type: info.type, finding_date: today(), status: 'open', unit: info.unit || null, staff_names: [name], tags: [info.tag] }) })
+        signIn().then(function () { return fetch(API + 'audit_findings', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+          body: JSON.stringify({ id: id, audit_type: info.type, finding_date: today(), status: 'open', unit: info.unit || null, staff_names: [name], tags: [info.tag] }) }); })
           .then(ok).then(done).catch(function (e) { save.disabled = false; alert('Not saved: ' + e.message); });
       };
       row.appendChild(sel); row.appendChild(save); box.appendChild(row);
