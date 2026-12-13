@@ -55,6 +55,16 @@
     if (r.started) return r.started <= due ? 'ontime' : 'late';
     return now > due ? 'overdue' : 'pending';
   }
+  var MOLST_WHY = [['unsigned', 'Not signed'], ['sticker', 'No patient sticker'], ['page3', 'Page 3 needs updating'], ['week', 'Inpatient over 7 days, review due'], ['other', 'Other']];
+  function withWhy(r, key, label) {
+    if (key !== 'molst' || r.once.molst !== 'n' || !(r.molstWhy || []).length) return label;
+    return label + ' - ' + MOLST_WHY.filter(function (w) { return r.molstWhy.indexOf(w[0]) >= 0; }).map(function (w) { return w[1].toLowerCase(); }).join(', ');
+  }
+  // Page 3 comes due again 7 days after it was last marked good, or 7 days after the patient hit the floor.
+  function molstDue(r, now) {
+    var on = (r.onceOn || {}).molst, last = r.once.molst === 'y' && on ? new Date(on + 'T12:00').getTime() : r.once.molst === 'n' ? 0 : r.arrived;
+    return !!last && now - last >= 7 * 86400000;
+  }
   // Each check is [label, answer, key]. A pass or a late care plan counts once, on the day it happened;
   // something still not done counts every day until it is.
   function checks(r, now) {
@@ -79,7 +89,7 @@
   // A pain miss belongs to whoever gave the med, not to the nurse assigned to the room.
   function labelWho(r, c) {
     var d = (r.pains || []).filter(function (z) { return 'pain_' + z.id === c[2]; })[0];
-    if (!d || !d.by) return c[0];
+    if (!d || !d.by) return withWhy(r, c[2], c[0]);
     var unit = window.staff.unitOf(d.by);
     return c[0] + ' - given by ' + d.by + (unit ? ' (' + unit + ')' : '');
   }
@@ -115,7 +125,7 @@
   function earlier(r) {
     var today = day(new Date());
     return Object.keys(r.open || {}).filter(function (k) { var v = answer(r, k); return r.open[k].since < today && v !== 'y' && v !== 'na' && !gone(r, k); })
-      .map(function (k) { var o = r.open[k]; return { key: k, label: o.label, since: o.since, days: daysSince(o.since) }; });
+      .map(function (k) { var o = r.open[k]; return { key: k, label: withWhy(r, k, o.label), since: o.since, days: daysSince(o.since) }; });
   }
   function ageText(x) { return 'since ' + short(x.since) + ' (' + x.days + (x.days === 1 ? ' day)' : ' days)'); }
   function tally(list, now) {
@@ -152,11 +162,27 @@
       b.onclick = function () { change(r.id, function (x) {
         x[group][key] = x[group][key] === o[0] ? '' : o[0];
         if (group === 'once') (x.onceOn = x.onceOn || {})[key] = day(new Date());
+        if (key === 'molst' && x.once.molst !== 'n') x.molstWhy = [];
       }); };
       row.appendChild(b);
     });
     box.appendChild(row);
-    if (r[group][key] === 'n') box.appendChild(window.coaching.control({ first: team(r), key: r.id + '|' + key + '|' + (group === 'daily' ? day(new Date()) : 'once'), unit: r.unit, tag: (/^foley_/.test(key) ? 'Foley: ' : /^line_/.test(key) ? LINES[key.split('_')[1]][0] + ': ' : '') + label, type: /^si_/.test(key) ? 'behavioral' : /^sit_/.test(key) ? 'sitter' : 'chart' }));
+    if (key === 'molst' && r.once.molst === 'n') {
+      var why = el('div', null, 'bar');
+      MOLST_WHY.forEach(function (w) {
+        var on = (r.molstWhy || []).indexOf(w[0]) >= 0, b = el('button', w[1], on ? 'on' : ''); b.dataset.s = 'n';
+        b.onclick = function () { change(r.id, function (x) { x.molstWhy = on ? x.molstWhy.filter(function (z) { return z !== w[0]; }) : (x.molstWhy || []).concat(w[0]); }); };
+        why.appendChild(b);
+      });
+      box.appendChild(el('div', 'Why?', 'meta')); box.appendChild(why);
+    }
+    if (key === 'molst' && molstDue(r, Date.now())) {
+      box.appendChild(el('div', 'MOLST page 3 review due (over 7 days)', 'bad'));
+      var done = el('button', 'Page 3 updated');
+      done.onclick = function () { change(r.id, function (x) { x.once.molst = 'y'; (x.onceOn = x.onceOn || {}).molst = day(new Date()); x.molstWhy = []; }); };
+      var bar3 = el('div', null, 'bar'); bar3.appendChild(done); box.appendChild(bar3);
+    }
+    if (r[group][key] === 'n') box.appendChild(window.coaching.control({ first: team(r), key: r.id + '|' + key + '|' + (group === 'daily' ? day(new Date()) : 'once'), unit: r.unit, tag: (/^foley_/.test(key) ? 'Foley: ' : /^line_/.test(key) ? LINES[key.split('_')[1]][0] + ': ' : '') + withWhy(r, key, label), type: /^si_/.test(key) ? 'behavioral' : /^sit_/.test(key) ? 'sitter' : 'chart' }));
   }
 
   function pains(box, r, now) {
@@ -487,7 +513,7 @@
     var s = load(), now = Date.now(), out = [];
     s.rooms.forEach(function (r) {
       var mine = {};
-      function put(k, text, since) { mine[k] = mine[k] || { key: r.id + '|' + k, place: name(r), text: text }; if (since) mine[k].since = since; }
+      function put(k, text, since) { mine[k] = mine[k] || { key: r.id + '|' + k, place: name(r), text: withWhy(r, k, text) }; if (since) mine[k].since = since; }
       var p = plan(r, now);
       checks(r, now).forEach(function (c) {
         if (c[1] !== 'n') return;
@@ -503,6 +529,7 @@
         else put(c[2], 'Care plan OVERDUE');
       });
       earlier(r).forEach(function (x) { put(x.key, x.label, x.since); });
+      if (molstDue(r, now)) put('molst7', 'MOLST page 3 review due (over 7 days)');
       if (p === 'pending') put('careplan', 'Care plan due ' + nice(r.arrived + HOURS * 3600000));
       (r.pains || []).forEach(function (d) { if (!painResult(d, now)) put('pain_' + d.id, 'Reassess pain by ' + nice(painDue(d)) + ' ' + painText(d)); });
       (r.specimens || []).forEach(function (x) { if (!x.collected && !x.missed) put('spec_' + x.id, 'Collect ' + x.what + ' specimen (ordered ' + nice(x.ordered) + ')'); });
@@ -519,6 +546,7 @@
     if (part[0] === 'note') return window.notes.load().items.some(function (i) { return String(i.id) === part[1] && i.status === 'fixed'; });
     var r = load().rooms.filter(function (x) { return x.id === part[0]; })[0];
     if (!r) return false; // room discharged or deleted
+    if (part[1] === 'molst7') return !molstDue(r, Date.now());
     var v = answer(r, part[1]);
     return v === 'y' || v === 'na';
   }
