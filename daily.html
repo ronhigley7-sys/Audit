@@ -43,7 +43,7 @@ body{max-width:1240px}textarea{min-height:120px}
 <body>
 <h1>Daily Audit Check</h1>
 <div><span class="score" id="score">–</span> <span id="counts" class="meta"></span></div>
-<div class="bar"><button id="printAM">Print morning sheet</button><button id="printPM">Print end-of-shift sheet</button><button id="lock" hidden>Lock</button></div>
+<div class="bar"><button id="printAM">Print morning sheet</button><button id="printPM">Print end-of-shift sheet</button><button id="fbOpen">Complaint / kudos</button><button id="lock" hidden>Lock</button></div>
 <div id="waiting" class="carried" hidden></div>
 <textarea id="paste" placeholder="Paste your morning audit note here"></textarea>
 <div class="bar"><button id="add">Add to today</button><button id="staffBtn">Load staff names</button></div>
@@ -57,17 +57,26 @@ body{max-width:1240px}textarea{min-height:120px}
 </div>
 <div id="rooms"></div>
 <div id="list"></div>
+<div id="fbForm" class="item" hidden>
+<strong>Complaint / kudos</strong>
+<div class="bar"><select id="fbKind" aria-label="Complaint or kudos"><option value="kudos">Kudos</option><option value="complaint">Complaint</option></select><select id="fbFrom" aria-label="From"><option>Patient</option><option>Family</option><option>Staff</option><option>Provider</option><option>Leader</option></select><input id="fbDate" type="date" aria-label="Date received"></div>
+<div id="fbWho" class="bar who"></div>
+<textarea id="fbText" placeholder="What was said. No patient names or room numbers."></textarea>
+<div class="bar"><button id="fbSave">Save to Command Center</button><button id="fbCancel">Cancel</button></div>
+</div>
+<div id="fbList"></div>
 <div class="bar"><button id="email">Email end-of-day follow-up</button><button id="copy">Copy</button></div>
 <h2>By audit (today)</h2><table id="types"></table>
 <h2>Past days</h2><div id="history"></div>
 <small>SI and 1:1 checks still happen in real time on the unit; this is your audit record.</small>
 <div class="bar"><button id="clear">Erase everything on this device</button></div>
-<small>Saved in this browser. Staff names are copied from Command Center to this phone. Only "Add to coaching" sends anything: staff name, audit item, unit and date to your Command Center. Score counts only what you marked. No, Not done, or a late care plan count against it; unchecked and N/A are left out.</small>
+<small>Saved in this browser. Staff names are copied from Command Center to this phone. Only "Add to coaching" and "Complaint / kudos" send anything, to your Command Center. Score counts only what you marked. No, Not done, or a late care plan count against it; unchecked and N/A are left out.</small>
 <div id="printout"></div>
-<script src="demo.js?v=cas"></script>
+<script src="demo.js?v=fb"></script>
 <script src="findings.js?v=cas"></script>
-<script src="daily.js?v=who"></script>
+<script src="daily.js?v=fb"></script>
 <script src="rooms.js?v=cas"></script>
+<script src="feedback.js?v=1"></script>
 <script src="lock.js?v=1"></script>
 </body>
 </html>

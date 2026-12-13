@@ -146,5 +146,5 @@
     window.lastMail = a.href; a.click();
   }
   $('email').onclick = email;
-  $('clear').onclick = function () { if (confirm('Erase all audit items and history on this device?')) { localStorage.removeItem(STORE); localStorage.removeItem('daily_rooms_v1' + (typeof window !== 'undefined' && window.DEMO || '')); localStorage.removeItem('daily_sent_v1' + (typeof window !== 'undefined' && window.DEMO || '')); localStorage.removeItem('daily_print_v1' + (typeof window !== 'undefined' && window.DEMO || '')); localStorage.removeItem('daily_others_v1' + (typeof window !== 'undefined' && window.DEMO || '')); location.reload(); } };
+  $('clear').onclick = function () { if (confirm('Erase all audit items and history on this device?')) { localStorage.removeItem(STORE); localStorage.removeItem('daily_rooms_v1' + (typeof window !== 'undefined' && window.DEMO || '')); localStorage.removeItem('daily_sent_v1' + (typeof window !== 'undefined' && window.DEMO || '')); localStorage.removeItem('daily_print_v1' + (typeof window !== 'undefined' && window.DEMO || '')); localStorage.removeItem('daily_others_v1' + (typeof window !== 'undefined' && window.DEMO || '')); localStorage.removeItem('daily_feedback_v1' + (typeof window !== 'undefined' && window.DEMO || '')); location.reload(); } };
 })();
