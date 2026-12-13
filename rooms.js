@@ -2,7 +2,8 @@
 (function () {
   var STORE = 'daily_rooms_v1' + (window.DEMO || ''), HOURS = 12;
   var ONCE = [['adm', 'Admission documentation complete'], ['molst', 'MOLST / code status correct']];
-  var DAILY = [['interv', 'Care plan has interventions'], ['review', 'Care plan reviewed today']];
+  var DAILY = [['interv', 'Care plan has interventions'], ['review', 'Care plan reviewed today'], ['weight', 'Daily weight done']];
+  var SPECIMENS = ['Urine', 'Stool', 'Sputum', 'Blood culture', 'Swab', 'Blood', 'Other'];
   var SI = [['cssr', 'CSSR'], ['order', '1:1 order'], ['log', 'Sitter log'], ['sight', 'Patient in sight, sitter not distracted'], ['belong', 'Belongings secured'],
     ['reassess', 'Re-assessments'], ['vitals', 'Vitals'], ['restraint', 'Restraints'], ['bert', 'BERT'], ['dc', "1:1 D/C'd"]];
   var $ = function (id) { return document.getElementById(id); };
@@ -25,6 +26,7 @@
     if (p !== 'pending') out.push(['Care plan started within ' + HOURS + ' h', p === 'ontime' ? 'y' : 'n']);
     DAILY.forEach(function (c) { out.push([c[1], r.daily[c[0]]]); });
     if (r.si) SI.forEach(function (c) { out.push(['SI: ' + c[1], r.daily['si_' + c[0]]]); });
+    (r.specimens || []).forEach(function (x) { out.push([x.what + ' specimen collected (ordered ' + nice(x.ordered) + ')', x.collected ? 'y' : 'n']); });
     return out.filter(function (c) { return c[1] !== 'na'; });
   }
   function tally(list, now) {
@@ -43,7 +45,7 @@
       var end = new Date(s.day + 'T23:59:59').getTime(), t = totals(s, end);
       if (t.total) s.history.unshift({ day: s.day, done: t.done, total: t.total });
       s.history = s.history.slice(0, 90);
-      s.rooms.forEach(function (r) { r.daily = {}; });
+      s.rooms.forEach(function (r) { r.daily = {}; r.specimens = (r.specimens || []).filter(function (x) { return !x.collected; }); });
       s.gone = { done: 0, total: 0 }; s.day = today; save(s);
     }
     return s;
@@ -60,6 +62,29 @@
       row.appendChild(b);
     });
     box.appendChild(row);
+    if (r[group][key] === 'n') box.appendChild(window.coaching.control({ key: r.id + '|' + key + '|' + (group === 'daily' ? day(new Date()) : 'once'), unit: r.unit, tag: label, type: /^si_/.test(key) ? 'behavioral' : 'chart' }));
+  }
+
+  function specimens(box, r, now) {
+    box.appendChild(el('h3', 'Specimens'));
+    (r.specimens || []).forEach(function (x) {
+      var row = el('div', null, 'check');
+      row.appendChild(el('span', x.what + ' · ordered ' + nice(x.ordered) + (x.collected ? ' · collected ' + nice(x.collected) : ' · NOT collected, ' + Math.max(0, Math.floor((now - x.ordered) / 3600000)) + ' h'), x.collected ? 'good' : 'bad'));
+      var got = el('button', x.collected ? 'Undo' : 'Collected');
+      got.onclick = function () { change(r.id, function (y) { y.specimens.forEach(function (z) { if (z.id === x.id) z.collected = z.collected ? 0 : Date.now(); }); }); };
+      var rm = el('button', 'Remove');
+      rm.onclick = function () { change(r.id, function (y) { y.specimens = y.specimens.filter(function (z) { return z.id !== x.id; }); }); };
+      row.appendChild(got); row.appendChild(rm); box.appendChild(row);
+      if (!x.collected) box.appendChild(window.coaching.control({ key: r.id + '|spec|' + x.id, unit: r.unit, tag: x.what + ' specimen not collected', type: 'chart' }));
+    });
+    var bar = el('div', null, 'bar'), what = el('select'), when = el('input'), add = el('button', 'Add specimen');
+    what.setAttribute('aria-label', 'Specimen type'); SPECIMENS.forEach(function (n) { what.appendChild(new Option(n, n)); });
+    when.type = 'datetime-local'; when.value = local(new Date(now)); when.setAttribute('aria-label', 'Ordered date and time');
+    add.onclick = function () {
+      var ordered = new Date(when.value).getTime(); if (!ordered) return alert('Enter the ordered date and time.');
+      change(r.id, function (y) { (y.specimens = y.specimens || []).push({ id: String(Date.now()), what: what.value, ordered: ordered, collected: 0 }); });
+    };
+    bar.appendChild(what); bar.appendChild(el('span', 'ordered', 'meta')); bar.appendChild(when); bar.appendChild(add); box.appendChild(bar);
   }
 
   function card(r, now) {
@@ -70,6 +95,7 @@
     var text = { ontime: 'Care plan started on time (' + nice(r.started) + ')', late: 'Care plan started LATE (' + nice(r.started) + ', due ' + nice(due) + ')',
       overdue: 'Care plan OVERDUE since ' + nice(due), pending: 'Care plan due ' + nice(due) + ' (' + Math.ceil((due - now) / 3600000) + ' h left)' }[p];
     box.appendChild(el('div', text, p === 'ontime' ? 'good' : p === 'pending' ? 'meta' : 'bad'));
+    if (p === 'late' || p === 'overdue') box.appendChild(window.coaching.control({ key: r.id + '|careplan', unit: r.unit, tag: 'Care plan not started within ' + HOURS + ' hours', type: 'chart' }));
     var bar = el('div', null, 'bar');
     if (!r.started) {
       var when = el('input'); when.type = 'datetime-local'; when.value = local(new Date(now)); when.setAttribute('aria-label', 'Care plan start time');
@@ -81,7 +107,8 @@
     }
     box.appendChild(bar);
     ONCE.forEach(function (c) { mark(box, r, 'once', c[0], c[1]); });
-    DAILY.forEach(function (c) { mark(box, r, 'daily', c[0], c[1]); });
+    DAILY.forEach(function (c) { mark(box, r, 'daily', c[0], c[1], c[0] === 'weight'); });
+    specimens(box, r, now);
     if (r.si) { box.appendChild(el('h3', 'Behavioral / SI audit (today)')); SI.forEach(function (c) { mark(box, r, 'daily', 'si_' + c[0], c[1], true); }); }
     box.appendChild(el('div', left ? left + ' still open or No' : 'All checks complete', left ? 'meta' : 'good'));
     var foot = el('div', null, 'bar');
@@ -121,12 +148,16 @@
     s.rooms.push({ id: String(Date.now()), unit: unit, room: room, arrived: arrived, started: 0, si: $('si').checked, once: {}, daily: {} });
     save(s); $('room').value = ''; $('si').checked = false; $('arrived').value = local(new Date()); render();
   };
-  $('rcopy').onclick = function () {
+  window.roomSummary = function () {
     var s = load(), now = Date.now(), t = totals(s, now);
-    var out = 'Room checks ' + s.day + ': ' + t.done + ' of ' + t.total + ' (' + pct(t) + ')\n' + s.rooms.map(function (r) {
+    if (!t.total && !s.rooms.length) return '';
+    return 'Room checks: ' + t.done + ' of ' + t.total + ' done (' + pct(t) + ')\n' + s.rooms.map(function (r) {
       var open = checks(r, now).filter(function (c) { return c[1] !== 'y'; }).map(function (c) { return c[0] + (c[1] === 'n' ? '' : ' (not checked)'); });
-      return open.length ? name(r) + ' - ' + open.join('; ') : '';
+      return open.length ? '- ' + name(r) + ': ' + open.join('; ') : '';
     }).filter(Boolean).join('\n');
+  };
+  $('rcopy').onclick = function () {
+    var out = window.roomSummary() || 'No rooms listed.';
     navigator.clipboard.writeText(out).then(function () { alert('Summary copied.'); }, function () { prompt('Copy this:', out); });
   };
   function tab(rooms) {

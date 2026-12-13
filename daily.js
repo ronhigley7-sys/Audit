@@ -4,6 +4,8 @@
   var TYPES = [
     ['Code status / MOLST', /molst|full code|code status|\bdnr\b|\bdni\b/i],
     ['Foley', /foley/i],
+    ['Daily weight', /daily weights?|weight not (done|charted) today/i],
+    ['Specimen', /specimen|urine (sample|culture|not)|\bua\b|stool|sputum|blood culture|swab/i],
     ['Central line', /central line|\bhd\b|medi.?port|picc/i],
     ['Pain goal', /pain goal/i],
     ['Pain reassessment', /reassess|oxycodone|morphine|hydromorphone|tramadol|fentanyl|pain/i],
@@ -37,7 +39,7 @@
         return;
       }
       // A line that is only a name or a drug belongs with the line that follows it.
-      if (/^([A-Z][a-z'\-]+ [A-Z][a-z'\-]+|oxycodone|morphine|hydromorphone|tramadol|fentanyl)$/i.test(line) && !TYPES[6][1].test(line) && !/vital|head to|care plan/i.test(line)) { if (used) flush(); lead.push(line); return; }
+      if (/^([A-Z][a-z'\-]+ [A-Z][a-z'\-]+|oxycodone|morphine|hydromorphone|tramadol|fentanyl)$/i.test(line) && !/belonging|electronics|glasses|teeth|dentures|clothing/i.test(line) && !/vital|head to|care plan/i.test(line)) { if (used) flush(); lead.push(line); return; }
       if (lead.length && /^\d{3,4}\b/.test(line)) { push(lead.join(' ') + ': ' + line); used = true; return; }
       flush();
       push(line);
@@ -86,7 +88,7 @@
     $('counts').textContent = t.fixed + ' done · ' + t.missed + ' not done · ' + (t.total - t.fixed - t.missed) + ' not checked';
     var list = $('list'); list.textContent = '';
     s.items.slice().sort(function (a, b) { return urgent(b) - urgent(a) || where(a).localeCompare(where(b), undefined, { numeric: true }); })
-      .filter(function (i) { return f === 'all' || (f === 'open' ? !i.status : i.status === f); })
+      .filter(function (i) { return f === 'all' || (f === 'open' ? i.status !== 'fixed' : i.status === f); })
       .forEach(function (i) {
         var box = el('div', null, 'item' + (urgent(i) ? ' urgent' : '') + (i.status === 'fixed' ? ' fixed' : ''));
         box.appendChild(el('div', where(i) + ' · ' + i.type + (i.carried ? ' · carried from ' + i.carried : ''), 'meta'));
@@ -103,7 +105,9 @@
           };
           bar.appendChild(b);
         });
-        box.appendChild(bar); list.appendChild(box);
+        box.appendChild(bar);
+        if (i.status === 'missed') box.appendChild(window.coaching.control({ key: 'note|' + i.id, unit: i.unit, tag: i.type === 'Other' ? 'Documentation' : i.type, type: /^Pain/.test(i.type) ? 'pain' : 'chart' }));
+        list.appendChild(box);
       });
     if (!list.firstChild) list.appendChild(el('p', s.items.length ? 'Nothing in this view.' : 'No items yet today.', 'meta'));
     var by = {};
@@ -124,14 +128,26 @@
     save(s); $('paste').value = ''; render();
   };
   $('filter').onchange = render;
-  $('copy').onclick = function () {
+  function noteSummary() {
     var s = load(), t = totals(s);
+    if (!t.total) return '';
     var left = s.items.filter(function (i) { return i.status !== 'fixed'; });
-    var out = 'Audit follow-up ' + s.day + ': ' + t.fixed + ' of ' + t.total + ' done (' + pct(t) + ')\n' +
-      left.map(function (i) { return where(i) + ' - ' + i.type + ' - ' + i.text + (i.status ? '' : ' (not checked)'); }).join('\n');
-    navigator.clipboard.writeText(out).then(function () { alert('Summary copied.'); }, function () { prompt('Copy this:', out); });
-  };
-  $('clear').onclick = function () { if (confirm('Erase all audit items and history on this device?')) { localStorage.removeItem(STORE); localStorage.removeItem('daily_rooms_v1' + (typeof window !== 'undefined' && window.DEMO || '')); location.reload(); } };
+    return 'Morning audit items: ' + t.fixed + ' of ' + t.total + ' done (' + pct(t) + ')\n' +
+      left.map(function (i) { return '- ' + where(i) + ' - ' + i.type + ' - ' + i.text + (i.status ? '' : ' (not checked)'); }).join('\n');
+  }
+  function copy(out) { navigator.clipboard.writeText(out).then(function () { alert('Summary copied.'); }, function () { prompt('Copy this:', out); }); }
+  $('copy').onclick = function () { copy(noteSummary() || 'No items today.'); };
+  // Opens the phone's mail app with the follow-up filled in; you choose who gets it and press send.
+  function email() {
+    var parts = [noteSummary(), window.roomSummary ? window.roomSummary() : ''].filter(Boolean);
+    if (!parts.length) return alert('Nothing to send yet.');
+    var day = today(), body = 'End-of-day follow-up ' + day + '\n\n' + parts.join('\n\n');
+    if (navigator.clipboard) navigator.clipboard.writeText(body).catch(function () {});
+    var a = el('a'); a.href = 'mailto:?subject=' + encodeURIComponent('End-of-day audit follow-up ' + day) + '&body=' + encodeURIComponent(body.replace(/\n/g, '\r\n'));
+    window.lastMail = a.href; a.click();
+  }
+  $('email').onclick = email; $('remail').onclick = email;
+  $('clear').onclick = function () { if (confirm('Erase all audit items and history on this device?')) { localStorage.removeItem(STORE); localStorage.removeItem('daily_rooms_v1' + (typeof window !== 'undefined' && window.DEMO || '')); localStorage.removeItem('daily_sent_v1' + (typeof window !== 'undefined' && window.DEMO || '')); location.reload(); } };
   document.addEventListener('visibilitychange', function () { if (!document.hidden) render(); });
   render();
 })();

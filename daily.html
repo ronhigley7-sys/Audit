@@ -35,8 +35,8 @@ small{opacity:.7}
 <div class="bar"><button id="add">Add to today</button></div>
 <div><span class="score" id="score">–</span> <span id="counts" class="meta"></span></div>
 <div class="bar">
-  <select id="filter"><option value="open">Not checked</option><option value="all">All</option><option value="missed">Not done</option><option value="fixed">Done</option></select>
-  <button id="copy">Copy end-of-day summary</button>
+  <select id="filter"><option value="open">Still open</option><option value="all">All</option><option value="missed">Not done</option><option value="fixed">Done</option></select>
+  <button id="email">Email end-of-day follow-up</button><button id="copy">Copy</button>
 </div>
 <div id="list"></div>
 <h2>By audit type (today)</h2><table id="types"></table>
@@ -47,15 +47,16 @@ small{opacity:.7}
 <div class="bar"><label>Hit the floor <input id="arrived" type="datetime-local"></label></div>
 <div class="bar"><label><input id="si" type="checkbox"> Behavioral / SI</label><button id="addRoom">Add room</button></div>
 <div><span class="score" id="rscore">–</span> <span id="rcounts" class="meta"></span></div>
-<div class="bar"><button id="rcopy">Copy end-of-day summary</button></div>
+<div class="bar"><button id="remail">Email end-of-day follow-up</button><button id="rcopy">Copy</button></div>
 <div id="rooms"></div>
 <h2>Past days</h2><table id="rhistory"></table>
-<small>Room numbers only. This is your audit record; SI and 1:1 checks still happen in real time on the unit.</small>
+<small>Room numbers stay on this phone. This is your audit record; SI and 1:1 checks still happen in real time on the unit.</small>
 </div>
 <div class="bar"><button id="clear">Erase everything on this device</button></div>
-<small>Saved only in this browser. Nothing is sent anywhere. Score = items marked Done out of all items listed that day.</small>
+<small>Saved in this browser. Only "Add to coaching" sends anything: staff name, audit item, unit and date to your Command Center. Score = items marked Done out of all items listed that day.</small>
 <script src="demo.js"></script>
-<script src="daily.js?v=demo"></script>
-<script src="rooms.js?v=demo"></script>
+<script src="findings.js"></script>
+<script src="daily.js?v=spec"></script>
+<script src="rooms.js?v=spec"></script>
 </body>
 </html>
