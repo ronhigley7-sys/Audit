@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Daily Audit Check</title>
+<style>
+:root{color-scheme:light dark}
+body{font-family:system-ui,sans-serif;margin:0 auto;padding:14px;max-width:640px;font-size:16px}
+h1{font-size:20px;margin:4px 0 10px}h2{font-size:15px;margin:18px 0 6px}
+textarea{width:100%;box-sizing:border-box;min-height:110px;font:inherit;padding:8px}
+button,select{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid #8886;background:#8881;color:inherit}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.score{font-size:30px;font-weight:700}
+.item{border:1px solid #8886;border-radius:10px;padding:10px;margin:8px 0}
+.item.urgent{border-left:6px solid #d63b3b}
+.item.fixed{opacity:.55}
+.meta{font-size:13px;opacity:.75}
+.item .bar{margin-bottom:0}
+.on[data-s="fixed"]{background:#1f8a4c;color:#fff}.on[data-s="missed"]{background:#b3541e;color:#fff}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid #8884;padding:5px;text-align:left}
+small{opacity:.7}
+</style>
+</head>
+<body>
+<h1>Daily Audit Check</h1>
+<textarea id="paste" placeholder="Paste your morning audit note here"></textarea>
+<div class="bar"><button id="add">Add to today</button></div>
+<div><span class="score" id="score">–</span> <span id="counts" class="meta"></span></div>
+<div class="bar">
+  <select id="filter"><option value="open">Not checked</option><option value="all">All</option><option value="missed">Not done</option><option value="fixed">Done</option></select>
+  <button id="copy">Copy end-of-day summary</button>
+</div>
+<div id="list"></div>
+<h2>By audit type (today)</h2><table id="types"></table>
+<h2>Past days (counts only)</h2><table id="history"></table>
+<div class="bar"><button id="clear">Erase everything on this device</button></div>
+<small>Saved only in this browser. Nothing is sent anywhere. Score = items marked Done out of all items listed that day.</small>
+<script src="daily.js"></script>
+</body>
+</html>
