@@ -28,6 +28,12 @@ small{opacity:.7}
 .beds{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.beds button{padding:10px 2px}.beds .added{background:#1f8a4c;color:#fff}
 .finding{border-top:1px solid #8884;padding:8px 0}.finding.urgent{border-left:4px solid #d63b3b;padding-left:8px}.finding.fixed{opacity:.55}
 .who select,.finding select,.item>select{max-width:100%;flex:1;min-width:0}
+@media (min-width:900px){
+body{max-width:1240px}textarea{min-height:120px}
+.beds{grid-template-columns:repeat(12,1fr)}
+#rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;align-items:start}#rooms>*{margin:0}
+#list,#newbed{max-width:620px}
+}
 </style>
 </head>
 <body>
