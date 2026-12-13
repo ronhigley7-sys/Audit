@@ -21,10 +21,16 @@ button,select{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid #
 .on[data-s="fixed"]{background:#1f8a4c;color:#fff}.on[data-s="missed"]{background:#b3541e;color:#fff}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid #8884;padding:5px;text-align:left}
 small{opacity:.7}
+.sel{background:#2563eb;color:#fff}input{font:inherit;padding:8px;border-radius:8px;border:1px solid #8886;background:transparent;color:inherit;max-width:100%}
+.check{display:flex;gap:6px;align-items:center;margin:6px 0}.check span{flex:1;font-size:14px}.check button{padding:7px 10px;font-size:14px}
+.on[data-s="y"]{background:#1f8a4c;color:#fff}.on[data-s="n"]{background:#b3541e;color:#fff}.on[data-s="na"]{background:#666;color:#fff}
+.good{color:#1f8a4c;font-size:14px;font-weight:600}.bad{color:#d63b3b;font-size:14px;font-weight:700}h3{font-size:14px;margin:12px 0 4px}[hidden]{display:none}
 </style>
 </head>
 <body>
 <h1>Daily Audit Check</h1>
+<div class="bar"><button id="btnNote" class="sel">Morning list</button><button id="btnRooms">Room checks</button></div>
+<div id="tabNote">
 <textarea id="paste" placeholder="Paste your morning audit note here"></textarea>
 <div class="bar"><button id="add">Add to today</button></div>
 <div><span class="score" id="score">–</span> <span id="counts" class="meta"></span></div>
@@ -35,8 +41,20 @@ small{opacity:.7}
 <div id="list"></div>
 <h2>By audit type (today)</h2><table id="types"></table>
 <h2>Past days (counts only)</h2><table id="history"></table>
+</div>
+<div id="tabRooms" hidden>
+<div class="bar"><select id="unit" aria-label="Unit"><option>3B</option><option>3C</option></select><input id="room" size="6" placeholder="Room" aria-label="Room"></div>
+<div class="bar"><label>Hit the floor <input id="arrived" type="datetime-local"></label></div>
+<div class="bar"><label><input id="si" type="checkbox"> Behavioral / SI</label><button id="addRoom">Add room</button></div>
+<div><span class="score" id="rscore">–</span> <span id="rcounts" class="meta"></span></div>
+<div class="bar"><button id="rcopy">Copy end-of-day summary</button></div>
+<div id="rooms"></div>
+<h2>Past days</h2><table id="rhistory"></table>
+<small>Room numbers only. This is your audit record; SI and 1:1 checks still happen in real time on the unit.</small>
+</div>
 <div class="bar"><button id="clear">Erase everything on this device</button></div>
 <small>Saved only in this browser. Nothing is sent anywhere. Score = items marked Done out of all items listed that day.</small>
 <script src="daily.js"></script>
+<script src="rooms.js"></script>
 </body>
 </html>

@@ -1,0 +1,145 @@
+// Room-by-room admission, care plan and behavioral/SI checks. Stays in this browser; no network requests.
+(function () {
+  var STORE = 'daily_rooms_v1', HOURS = 24;
+  var ONCE = [['adm', 'Admission documentation complete'], ['molst', 'MOLST / code status correct']];
+  var DAILY = [['interv', 'Care plan has interventions'], ['review', 'Care plan reviewed today']];
+  var SI = [['cssr', 'CSSR'], ['order', '1:1 order'], ['log', 'Sitter log'], ['sight', 'Patient in sight, sitter not distracted'], ['belong', 'Belongings secured'],
+    ['reassess', 'Re-assessments'], ['vitals', 'Vitals'], ['restraint', 'Restraints'], ['bert', 'BERT'], ['dc', "1:1 D/C'd"]];
+  var $ = function (id) { return document.getElementById(id); };
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function day(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function local(d) { return day(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function nice(ms) { var d = new Date(ms); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + pad(d.getMinutes()); }
+  function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
+  function save(s) { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch (e) { alert('This browser could not save. Turn off private browsing.'); } }
+
+  // Care plan: 'ontime', 'late', 'overdue' (not started, past due) or 'pending'.
+  function plan(r, now) {
+    var due = r.arrived + HOURS * 3600000;
+    if (r.started) return r.started <= due ? 'ontime' : 'late';
+    return now > due ? 'overdue' : 'pending';
+  }
+  function checks(r, now) {
+    var out = ONCE.map(function (c) { return [c[1], r.once[c[0]]]; });
+    var p = plan(r, now);
+    if (p !== 'pending') out.push(['Care plan started within ' + HOURS + ' h', p === 'ontime' ? 'y' : 'n']);
+    DAILY.forEach(function (c) { out.push([c[1], r.daily[c[0]]]); });
+    if (r.si) SI.forEach(function (c) { out.push(['SI: ' + c[1], r.daily['si_' + c[0]]]); });
+    return out.filter(function (c) { return c[1] !== 'na'; });
+  }
+  function tally(list, now) {
+    var t = { done: 0, total: 0 };
+    list.forEach(function (r) { checks(r, now).forEach(function (c) { t.total++; if (c[1] === 'y') t.done++; }); });
+    return t;
+  }
+  function totals(s, now) { var t = tally(s.rooms, now); return { done: t.done + s.gone.done, total: t.total + s.gone.total }; }
+  function pct(t) { return t.total ? Math.round(100 * t.done / t.total) + '%' : '–'; }
+
+  function load() {
+    var s; try { s = JSON.parse(localStorage.getItem(STORE)); } catch (e) {}
+    var today = day(new Date());
+    s = s || { day: today, rooms: [], history: [], gone: { done: 0, total: 0 } };
+    if (s.day !== today) {
+      var end = new Date(s.day + 'T23:59:59').getTime(), t = totals(s, end);
+      if (t.total) s.history.unshift({ day: s.day, done: t.done, total: t.total });
+      s.history = s.history.slice(0, 90);
+      s.rooms.forEach(function (r) { r.daily = {}; });
+      s.gone = { done: 0, total: 0 }; s.day = today; save(s);
+    }
+    return s;
+  }
+  function change(id, fn) { var s = load(); s.rooms.forEach(function (r) { if (r.id === id) fn(r); }); save(s); render(); }
+  function name(r) { return r.unit + ' ' + r.room; }
+
+  function mark(box, r, group, key, label, allowNA) {
+    var row = el('div', null, 'check'); row.appendChild(el('span', label));
+    var opts = [['y', 'Yes'], ['n', 'No']]; if (allowNA) opts.push(['na', 'N/A']);
+    opts.forEach(function (o) {
+      var b = el('button', o[1], r[group][key] === o[0] ? 'on' : ''); b.dataset.s = o[0];
+      b.onclick = function () { change(r.id, function (x) { x[group][key] = x[group][key] === o[0] ? '' : o[0]; }); };
+      row.appendChild(b);
+    });
+    box.appendChild(row);
+  }
+
+  function card(r, now) {
+    var p = plan(r, now), list = checks(r, now), left = list.filter(function (c) { return c[1] !== 'y'; }).length;
+    var box = el('div', null, 'item' + (p === 'overdue' || r.si ? ' urgent' : ''));
+    var head = el('div'); head.appendChild(el('strong', name(r))); head.appendChild(el('span', (r.si ? ' · SI / Behavioral' : '') + ' · hit floor ' + nice(r.arrived), 'meta')); box.appendChild(head);
+    var due = r.arrived + HOURS * 3600000;
+    var text = { ontime: 'Care plan started on time (' + nice(r.started) + ')', late: 'Care plan started LATE (' + nice(r.started) + ', due ' + nice(due) + ')',
+      overdue: 'Care plan OVERDUE since ' + nice(due), pending: 'Care plan due ' + nice(due) + ' (' + Math.ceil((due - now) / 3600000) + ' h left)' }[p];
+    box.appendChild(el('div', text, p === 'ontime' ? 'good' : p === 'pending' ? 'meta' : 'bad'));
+    var bar = el('div', null, 'bar');
+    if (!r.started) {
+      var when = el('input'); when.type = 'datetime-local'; when.value = local(new Date(now)); when.setAttribute('aria-label', 'Care plan start time');
+      var go = el('button', 'Care plan started');
+      go.onclick = function () { var v = new Date(when.value).getTime(); if (v) change(r.id, function (x) { x.started = v; }); };
+      bar.appendChild(when); bar.appendChild(go);
+    } else {
+      var undo = el('button', 'Undo start time'); undo.onclick = function () { change(r.id, function (x) { x.started = 0; }); }; bar.appendChild(undo);
+    }
+    box.appendChild(bar);
+    ONCE.forEach(function (c) { mark(box, r, 'once', c[0], c[1]); });
+    DAILY.forEach(function (c) { mark(box, r, 'daily', c[0], c[1]); });
+    if (r.si) { box.appendChild(el('h3', 'Behavioral / SI audit (today)')); SI.forEach(function (c) { mark(box, r, 'daily', 'si_' + c[0], c[1], true); }); }
+    box.appendChild(el('div', left ? left + ' still open or No' : 'All checks complete', left ? 'meta' : 'good'));
+    var foot = el('div', null, 'bar');
+    var si = el('button', r.si ? 'Stop SI audit' : 'Add SI audit'); si.onclick = function () { change(r.id, function (x) { x.si = !x.si; }); };
+    var out = el('button', 'Discharged / transferred');
+    out.onclick = function () {
+      if (!confirm('Remove ' + name(r) + '?')) return;
+      var s = load(), gone = s.rooms.filter(function (x) { return x.id === r.id; }), t = tally(gone, Date.now());
+      s.gone.done += t.done; s.gone.total += t.total; s.rooms = s.rooms.filter(function (x) { return x.id !== r.id; }); save(s); render();
+    };
+    var del = el('button', 'Entered in error'); del.onclick = function () { if (!confirm('Delete ' + name(r) + ' without scoring it?')) return; var s = load(); s.rooms = s.rooms.filter(function (x) { return x.id !== r.id; }); save(s); render(); };
+    foot.appendChild(si); foot.appendChild(out); foot.appendChild(del); box.appendChild(foot);
+    return box;
+  }
+
+  function render() {
+    var s = load(), now = Date.now(), t = totals(s, now);
+    $('rscore').textContent = pct(t);
+    $('rcounts').textContent = t.done + ' of ' + t.total + ' checks · ' + s.rooms.length + ' rooms · ' + s.rooms.filter(function (r) { return plan(r, now) === 'overdue'; }).length + ' care plans overdue';
+    var list = $('rooms'); list.textContent = '';
+    var rank = function (r) { return (plan(r, now) === 'overdue' ? 2 : 0) + (r.si ? 1 : 0); };
+    s.rooms.slice().sort(function (a, b) { return rank(b) - rank(a) || name(a).localeCompare(name(b), undefined, { numeric: true }); }).forEach(function (r) { list.appendChild(card(r, now)); });
+    if (!s.rooms.length) list.appendChild(el('p', 'No rooms yet. Add each new admission above.', 'meta'));
+    var table = $('rhistory'); table.textContent = '';
+    [['Day', 'Checks', 'Score']].concat(s.history.slice(0, 30).map(function (h) { return [h.day, h.done + ' of ' + h.total, pct(h)]; })).forEach(function (row, i) {
+      var tr = el('tr'); row.forEach(function (c) { tr.appendChild(el(i ? 'td' : 'th', c)); }); table.appendChild(tr);
+    });
+  }
+
+  $('arrived').value = local(new Date());
+  $('addRoom').onclick = function () {
+    var room = $('room').value.trim(), arrived = new Date($('arrived').value).getTime();
+    if (!/^\d{1,2}(-[12])?$/.test(room)) return alert('Enter the room number only, like 6 or 6-1.');
+    if (!arrived) return alert('Enter when the patient hit the floor.');
+    var s = load(), unit = $('unit').value;
+    if (s.rooms.some(function (r) { return r.unit === unit && r.room === room; })) return alert(unit + ' ' + room + ' is already listed.');
+    s.rooms.push({ id: String(Date.now()), unit: unit, room: room, arrived: arrived, started: 0, si: $('si').checked, once: {}, daily: {} });
+    save(s); $('room').value = ''; $('si').checked = false; $('arrived').value = local(new Date()); render();
+  };
+  $('rcopy').onclick = function () {
+    var s = load(), now = Date.now(), t = totals(s, now);
+    var out = 'Room checks ' + s.day + ': ' + t.done + ' of ' + t.total + ' (' + pct(t) + ')\n' + s.rooms.map(function (r) {
+      var open = checks(r, now).filter(function (c) { return c[1] !== 'y'; }).map(function (c) { return c[0] + (c[1] === 'n' ? '' : ' (not checked)'); });
+      return open.length ? name(r) + ' - ' + open.join('; ') : '';
+    }).filter(Boolean).join('\n');
+    navigator.clipboard.writeText(out).then(function () { alert('Summary copied.'); }, function () { prompt('Copy this:', out); });
+  };
+  function tab(rooms) {
+    $('tabRooms').hidden = !rooms; $('tabNote').hidden = rooms;
+    $('btnRooms').className = rooms ? 'sel' : ''; $('btnNote').className = rooms ? '' : 'sel';
+    if (rooms) render();
+    try { localStorage.setItem('daily_tab', rooms ? 'rooms' : 'note'); } catch (e) {}
+  }
+  $('btnRooms').onclick = function () { tab(true); };
+  $('btnNote').onclick = function () { tab(false); };
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) render(); });
+  setInterval(function () { if (!$('tabRooms').hidden && !/INPUT|SELECT/.test(document.activeElement.tagName)) render(); }, 60000);
+  render();
+  var last; try { last = localStorage.getItem('daily_tab'); } catch (e) {}
+  tab(last === 'rooms');
+})();
