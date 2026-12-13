@@ -107,17 +107,53 @@
     bar.appendChild(what); bar.appendChild(el('span', 'ordered', 'meta')); bar.appendChild(when); bar.appendChild(add); box.appendChild(bar);
   }
 
-  function team(r) { return [r.daily.nurse, r.daily.ca].filter(Boolean); }
-  // Who has this room today (clears at midnight with the other daily checks).
+  // Day names clear at midnight. Night names stay through the next day, so you can still see them at morning audit.
+  var openNight = {};
+  function night(r) {
+    var yesterday = day(new Date(Date.now() - 86400000));
+    return r.night && r.night.date >= yesterday && (r.night.nurse || r.night.ca) ? r.night : null;
+  }
+  function team(r) {
+    var n = night(r) || {};
+    return Array.from(new Set([r.daily.nurse, r.daily.ca, n.nurse, n.ca].filter(Boolean)));
+  }
+  function teamText(r) {
+    var n = night(r), d = [r.daily.nurse, r.daily.ca].filter(Boolean), out = [];
+    if (d.length) out.push('Day: ' + d.join(', '));
+    if (n) out.push('Night ' + n.date.slice(5).replace('-', '/') + ': ' + [n.nurse, n.ca].filter(Boolean).join(', '));
+    return out.join('; ');
+  }
   function assigned(box, r) {
     var people = window.staff.list();
     if (!people.length) return;
-    var bar = el('div', null, 'bar who');
-    [['nurse', 'Nurse', /^(RN|LPN)/i], ['ca', 'CA', /^(CA|CNA|PCT)/i]].forEach(function (c) {
-      var fit = people.filter(function (p) { return c[2].test(p.job); });
-      bar.appendChild(window.staff.select(c[1], r.daily[c[0]], fit.length ? fit : people, [], function (v) { change(r.id, function (x) { x.daily[c[0]] = v; }); }));
-    });
-    box.appendChild(bar);
+    var roles = [['nurse', 'Nurse', /^(RN|LPN)/i], ['ca', 'CA', /^(CA|CNA|PCT)/i]];
+    function row(title, current, set) {
+      var bar = el('div', null, 'bar who'); bar.appendChild(el('span', title, 'shift'));
+      roles.forEach(function (c) {
+        var fit = people.filter(function (p) { return c[2].test(p.job); });
+        var sel = window.staff.select(c[1], current[c[0]], fit.length ? fit : people, [], function (v) { change(r.id, function (x) { set(x, c[0], v); }); });
+        sel.setAttribute('aria-label', title.split(' ')[0] + ' ' + c[1]);
+        bar.appendChild(sel);
+      });
+      box.appendChild(bar);
+    }
+    row('Day', r.daily, function (x, k, v) { x.daily[k] = v; });
+    var n = night(r);
+    if (n || openNight[r.id]) {
+      row(n ? 'Night ' + n.date.slice(5).replace('-', '/') : 'Night', n || {}, function (x, k, v) {
+        var today = day(new Date());
+        if (!x.night || x.night.date !== today) x.night = { date: today };  // a new night starts clean
+        x.night[k] = v;
+      });
+    }
+    if (!openNight[r.id] && (!n || n.date !== day(new Date()))) {
+      var add = el('button', n ? 'New night shift' : 'Add night shift');
+      add.onclick = function () {
+        openNight[r.id] = true;
+        if (n) change(r.id, function (x) { x.night = null; }); else render();
+      };
+      box.appendChild(add);
+    }
   }
   function card(r, now) {
     var p = plan(r, now), list = checks(r, now), left = list.filter(function (c) { return c[1] === 'n'; }).length;
@@ -269,7 +305,7 @@
     if (!t.total) return '';
     return ['Room checks: ' + (t.total - t.done) + ' missed (' + pct(t) + ' compliance)'].concat(s.rooms.map(function (r) {
       var missed = checks(r, now).filter(function (c) { return c[1] === 'n'; }).map(function (c) { return c[0]; });
-      return missed.length ? '- ' + name(r) + (team(r).length ? ' [' + team(r).join(', ') + ']' : '') + ': ' + missed.join('; ') : '';
+      return missed.length ? '- ' + name(r) + (teamText(r) ? ' [' + teamText(r) + ']' : '') + ': ' + missed.join('; ') : '';
     }).filter(Boolean)).join('\n');
   };
   function staffButton() {
