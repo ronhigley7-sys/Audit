@@ -25,6 +25,7 @@ small{opacity:.7}
 .check{display:flex;gap:6px;align-items:center;margin:6px 0}.check span{flex:1;font-size:14px}.check button{padding:7px 10px;font-size:14px}
 .on[data-s="y"]{background:#1f8a4c;color:#fff}.on[data-s="n"]{background:#b3541e;color:#fff}.on[data-s="na"]{background:#666;color:#fff}
 .good{color:#1f8a4c;font-size:14px;font-weight:600}.bad{color:#d63b3b;font-size:14px;font-weight:700}h3{font-size:14px;margin:12px 0 4px}[hidden]{display:none}
+.beds{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.beds button{padding:10px 2px}.beds .added{background:#1f8a4c;color:#fff}
 </style>
 </head>
 <body>
@@ -43,9 +44,14 @@ small{opacity:.7}
 <h2>Past days (counts only)</h2><table id="history"></table>
 </div>
 <div id="tabRooms" hidden>
-<div class="bar"><select id="unit" aria-label="Unit"><option>3B</option><option>3C</option></select><input id="room" size="6" placeholder="Room" aria-label="Room"></div>
-<div class="bar"><label>Hit the floor <input id="arrived" type="datetime-local"></label></div>
-<div class="bar"><label><input id="si" type="checkbox"> Behavioral / SI</label><button id="addRoom">Add room</button></div>
+<div class="bar"><select id="unit" aria-label="Unit"><option>3B</option><option>3C</option></select><span class="meta">Tap a bed to add it. Green = already listed.</span></div>
+<div id="beds" class="beds"></div>
+<div id="newbed" class="item" hidden>
+<strong id="picked"></strong>
+<div class="bar"><label><input id="si" type="checkbox"> Behavioral / SI</label></div>
+<div class="bar"><button id="addHere">Already on the unit</button></div>
+<div class="bar"><label>Hit the floor <input id="arrived" type="datetime-local"></label><button id="addAdmit">New admission</button></div>
+</div>
 <div><span class="score" id="rscore">–</span> <span id="rcounts" class="meta"></span></div>
 <div class="bar"><button id="remail">Email end-of-day follow-up</button><button id="rcopy">Copy</button></div>
 <div id="rooms"></div>
@@ -57,6 +63,6 @@ small{opacity:.7}
 <script src="demo.js"></script>
 <script src="findings.js"></script>
 <script src="daily.js?v=spec"></script>
-<script src="rooms.js?v=spec"></script>
+<script src="rooms.js?v=beds"></script>
 </body>
 </html>

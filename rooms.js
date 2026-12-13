@@ -6,6 +6,13 @@
   var SPECIMENS = ['Urine', 'Stool', 'Sputum', 'Blood culture', 'Swab', 'Blood', 'Other'];
   var SI = [['cssr', 'CSSR'], ['order', '1:1 order'], ['log', 'Sitter log'], ['sight', 'Patient in sight, sitter not distracted'], ['belong', 'Belongings secured'],
     ['reassess', 'Re-assessments'], ['vitals', 'Vitals'], ['restraint', 'Restraints'], ['bert', 'BERT'], ['dc', "1:1 D/C'd"]];
+  var BEDS = {
+    '3B': '02-01 02-02 03-02 04-01 05-01 05-02 06-01 07-01 08-01 09-01 10-01 11-01 12-01 12-02 14-01 14-02 15-01 16-01 17-01 17-02 18-01 18-02 19-01'.split(' '),
+    '3C': '03-01 03-02 04-01 04-02 05-01 06-02 07-01 07-02 08-01 09-01 10-01 10-02 11-01 12-01 14-01'.split(' ')
+  };
+  // "3-2" and "03-02" are the same bed.
+  function norm(x) { return String(x).split('-').map(Number).join('-'); }
+  var picked = '';
   var $ = function (id) { return document.getElementById(id); };
   function pad(n) { return String(n).padStart(2, '0'); }
   function day(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
@@ -16,6 +23,7 @@
 
   // Care plan: 'ontime', 'late', 'overdue' (not started, past due) or 'pending'.
   function plan(r, now) {
+    if (!r.arrived) return 'none'; // already on the unit: no admission clock
     var due = r.arrived + HOURS * 3600000;
     if (r.started) return r.started <= due ? 'ontime' : 'late';
     return now > due ? 'overdue' : 'pending';
@@ -23,7 +31,7 @@
   function checks(r, now) {
     var out = ONCE.map(function (c) { return [c[1], r.once[c[0]]]; });
     var p = plan(r, now);
-    if (p !== 'pending') out.push(['Care plan started within ' + HOURS + ' h', p === 'ontime' ? 'y' : 'n']);
+    if (p !== 'pending' && p !== 'none') out.push(['Care plan started within ' + HOURS + ' h', p === 'ontime' ? 'y' : 'n']);
     DAILY.forEach(function (c) { out.push([c[1], r.daily[c[0]]]); });
     if (r.si) SI.forEach(function (c) { out.push(['SI: ' + c[1], r.daily['si_' + c[0]]]); });
     (r.specimens || []).forEach(function (x) { out.push([x.what + ' specimen collected (ordered ' + nice(x.ordered) + ')', x.collected ? 'y' : 'n']); });
@@ -90,22 +98,24 @@
   function card(r, now) {
     var p = plan(r, now), list = checks(r, now), left = list.filter(function (c) { return c[1] !== 'y'; }).length;
     var box = el('div', null, 'item' + (p === 'overdue' || r.si ? ' urgent' : ''));
-    var head = el('div'); head.appendChild(el('strong', name(r))); head.appendChild(el('span', (r.si ? ' · SI / Behavioral' : '') + ' · hit floor ' + nice(r.arrived), 'meta')); box.appendChild(head);
-    var due = r.arrived + HOURS * 3600000;
-    var text = { ontime: 'Care plan started on time (' + nice(r.started) + ')', late: 'Care plan started LATE (' + nice(r.started) + ', due ' + nice(due) + ')',
-      overdue: 'Care plan OVERDUE since ' + nice(due), pending: 'Care plan due ' + nice(due) + ' (' + Math.ceil((due - now) / 3600000) + ' h left)' }[p];
-    box.appendChild(el('div', text, p === 'ontime' ? 'good' : p === 'pending' ? 'meta' : 'bad'));
-    if (p === 'late' || p === 'overdue') box.appendChild(window.coaching.control({ key: r.id + '|careplan', unit: r.unit, tag: 'Care plan not started within ' + HOURS + ' hours', type: 'chart' }));
-    var bar = el('div', null, 'bar');
-    if (!r.started) {
-      var when = el('input'); when.type = 'datetime-local'; when.value = local(new Date(now)); when.setAttribute('aria-label', 'Care plan start time');
-      var go = el('button', 'Care plan started');
-      go.onclick = function () { var v = new Date(when.value).getTime(); if (v) change(r.id, function (x) { x.started = v; }); };
-      bar.appendChild(when); bar.appendChild(go);
-    } else {
-      var undo = el('button', 'Undo start time'); undo.onclick = function () { change(r.id, function (x) { x.started = 0; }); }; bar.appendChild(undo);
+    var head = el('div'); head.appendChild(el('strong', name(r))); head.appendChild(el('span', (r.si ? ' · SI / Behavioral' : '') + (r.arrived ? ' · hit floor ' + nice(r.arrived) : ' · already on unit'), 'meta')); box.appendChild(head);
+    if (p !== 'none') {
+      var due = r.arrived + HOURS * 3600000;
+      var text = { ontime: 'Care plan started on time (' + nice(r.started) + ')', late: 'Care plan started LATE (' + nice(r.started) + ', due ' + nice(due) + ')',
+        overdue: 'Care plan OVERDUE since ' + nice(due), pending: 'Care plan due ' + nice(due) + ' (' + Math.ceil((due - now) / 3600000) + ' h left)' }[p];
+      box.appendChild(el('div', text, p === 'ontime' ? 'good' : p === 'pending' ? 'meta' : 'bad'));
+      if (p === 'late' || p === 'overdue') box.appendChild(window.coaching.control({ key: r.id + '|careplan', unit: r.unit, tag: 'Care plan not started within ' + HOURS + ' hours', type: 'chart' }));
+      var bar = el('div', null, 'bar');
+      if (!r.started) {
+        var when = el('input'); when.type = 'datetime-local'; when.value = local(new Date(now)); when.setAttribute('aria-label', 'Care plan start time');
+        var go = el('button', 'Care plan started');
+        go.onclick = function () { var v = new Date(when.value).getTime(); if (v) change(r.id, function (x) { x.started = v; }); };
+        bar.appendChild(when); bar.appendChild(go);
+      } else {
+        var undo = el('button', 'Undo start time'); undo.onclick = function () { change(r.id, function (x) { x.started = 0; }); }; bar.appendChild(undo);
+      }
+      box.appendChild(bar);
     }
-    box.appendChild(bar);
     ONCE.forEach(function (c) { mark(box, r, 'once', c[0], c[1]); });
     DAILY.forEach(function (c) { mark(box, r, 'daily', c[0], c[1], c[0] === 'weight'); });
     specimens(box, r, now);
@@ -126,28 +136,51 @@
 
   function render() {
     var s = load(), now = Date.now(), t = totals(s, now);
+    beds(s);
     $('rscore').textContent = pct(t);
     $('rcounts').textContent = t.done + ' of ' + t.total + ' checks · ' + s.rooms.length + ' rooms · ' + s.rooms.filter(function (r) { return plan(r, now) === 'overdue'; }).length + ' care plans overdue';
     var list = $('rooms'); list.textContent = '';
     var rank = function (r) { return (plan(r, now) === 'overdue' ? 2 : 0) + (r.si ? 1 : 0); };
-    s.rooms.slice().sort(function (a, b) { return rank(b) - rank(a) || name(a).localeCompare(name(b), undefined, { numeric: true }); }).forEach(function (r) { list.appendChild(card(r, now)); });
-    if (!s.rooms.length) list.appendChild(el('p', 'No rooms yet. Add each new admission above.', 'meta'));
+    s.rooms.slice().sort(function (a, b) { return rank(b) - rank(a) || name(a).localeCompare(name(b), undefined, { numeric: true }); }).forEach(function (r) { var c = card(r, now); c.id = 'room-' + r.id; list.appendChild(c); });
+    if (!s.rooms.length) list.appendChild(el('p', 'No rooms yet. Tap a bed above.', 'meta'));
     var table = $('rhistory'); table.textContent = '';
     [['Day', 'Checks', 'Score']].concat(s.history.slice(0, 30).map(function (h) { return [h.day, h.done + ' of ' + h.total, pct(h)]; })).forEach(function (row, i) {
       var tr = el('tr'); row.forEach(function (c) { tr.appendChild(el(i ? 'td' : 'th', c)); }); table.appendChild(tr);
     });
   }
 
-  $('arrived').value = local(new Date());
-  $('addRoom').onclick = function () {
-    var room = $('room').value.trim(), arrived = new Date($('arrived').value).getTime();
-    if (!/^\d{1,2}(-[12])?$/.test(room)) return alert('Enter the room number only, like 6 or 6-1.');
-    if (!arrived) return alert('Enter when the patient hit the floor.');
+  function add(admission) {
+    var arrived = admission ? new Date($('arrived').value).getTime() : 0;
+    if (admission && !arrived) return alert('Enter when the patient hit the floor.');
     var s = load(), unit = $('unit').value;
-    if (s.rooms.some(function (r) { return r.unit === unit && r.room === room; })) return alert(unit + ' ' + room + ' is already listed.');
-    s.rooms.push({ id: String(Date.now()), unit: unit, room: room, arrived: arrived, started: 0, si: $('si').checked, once: {}, daily: {} });
-    save(s); $('room').value = ''; $('si').checked = false; $('arrived').value = local(new Date()); render();
-  };
+    s.rooms.push({ id: String(Date.now()), unit: unit, room: picked, arrived: arrived, started: 0, si: $('si').checked, once: {}, daily: {} });
+    save(s); picked = ''; $('si').checked = false; render();
+  }
+  function listed(s, bed) { return s.rooms.filter(function (r) { return r.unit === $('unit').value && norm(r.room) === norm(bed); })[0]; }
+  function pick(bed) {
+    var s = load(), have = listed(s, bed);
+    if (have) { var card = document.getElementById('room-' + have.id); if (card) card.scrollIntoView(); return; }
+    picked = bed; $('arrived').value = local(new Date()); beds(s);
+  }
+  function beds(s) {
+    var grid = $('beds'), unit = $('unit').value; grid.textContent = '';
+    BEDS[unit].forEach(function (bed) {
+      var b = el('button', bed, listed(s, bed) ? 'added' : picked === bed ? 'sel' : ''); b.onclick = function () { pick(bed); }; grid.appendChild(b);
+    });
+    var other = el('button', 'Other');
+    other.onclick = function () {
+      var v = (prompt('Bed number, like 03-01') || '').trim();
+      if (!v) return;
+      if (!/^\d{1,2}(-0?[12])?$/.test(v)) return alert('Enter the bed number only, like 03-01.');
+      pick(v);
+    };
+    grid.appendChild(other);
+    $('newbed').hidden = !picked;
+    $('picked').textContent = picked ? unit + ' ' + picked : '';
+  }
+  $('unit').onchange = function () { picked = ''; render(); };
+  $('addAdmit').onclick = function () { add(true); };
+  $('addHere').onclick = function () { add(false); };
   window.roomSummary = function () {
     var s = load(), now = Date.now(), t = totals(s, now);
     if (!t.total && !s.rooms.length) return '';
