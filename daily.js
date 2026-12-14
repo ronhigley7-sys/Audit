@@ -114,7 +114,7 @@
   window.notes = { load: load, box: itemBox, urgent: urgent };
   function render() { if (window.renderAll) window.renderAll(); }
 
-  $('add').onclick = function () {
+  if ($('add')) $('add').onclick = function () {
     var found = parse($('paste').value);
     if (!found.length) return alert('Paste a note first.');
     var s = load();

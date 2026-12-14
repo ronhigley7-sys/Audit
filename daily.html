@@ -45,8 +45,7 @@ body{max-width:1240px}textarea{min-height:120px}
 <div><span class="score" id="score">–</span> <span id="counts" class="meta"></span></div>
 <div class="bar"><button id="printAM">Print morning sheet</button><button id="printPM">Print end-of-shift sheet</button><button id="fbOpen">Complaint / kudos</button><button id="lock" hidden>Lock</button></div>
 <div id="waiting" class="carried" hidden></div>
-<textarea id="paste" placeholder="Paste your morning audit note here"></textarea>
-<div class="bar"><button id="add">Add to today</button><button id="staffBtn">Load staff names</button></div>
+<div class="bar"><button id="staffBtn">Load staff names</button></div>
 <div class="bar"><select id="unit" aria-label="Unit"><option>3B</option><option>3C</option></select><span class="meta">Tap a bed to add room checks. Green = already listed.</span></div>
 <div id="beds" class="beds"></div>
 <div id="newbed" class="item" hidden>
@@ -74,7 +73,7 @@ body{max-width:1240px}textarea{min-height:120px}
 <div id="printout"></div>
 <script src="demo.js?v=fb"></script>
 <script src="findings.js?v=cas"></script>
-<script src="daily.js?v=fb"></script>
+<script src="daily.js?v=nonote"></script>
 <script src="rooms.js?v=cas"></script>
 <script src="feedback.js?v=1"></script>
 <script src="lock.js?v=1"></script>
